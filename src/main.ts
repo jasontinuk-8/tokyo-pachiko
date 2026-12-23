@@ -13,7 +13,7 @@ app.innerHTML = `
       <div class="led-strip" aria-hidden="true"></div>
       <header class="marquee">
         <div class="crown-wing left" aria-hidden="true"></div>
-        <div class="brand"><span>東京ネオン</span><h1>TOKYO <em>NEON</em></h1><small>パチンコ · STEEL BALL SIMULATOR</small></div>
+        <div class="brand"><span>東京ネオン</span><h1>TOKYO <em>祭</em></h1><small>MATSURI · パチンコ</small></div>
         <div class="crown-wing right" aria-hidden="true"></div>
       </header>
       <div class="ic-bar">

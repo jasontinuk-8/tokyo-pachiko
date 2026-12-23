@@ -1,4 +1,4 @@
-# TOKYO NEON · 東京ネオン パチンコ
+# TOKYO NEON · MATSURI 東京祭 パチンコ
 
 A mobile-first Japanese pachinko parlour game inspired by modern Tokyo cabinets. Play in portrait on iPhone or in a desktop browser.
 
@@ -25,9 +25,10 @@ npm run dev
 
 Keyboard: Left/Right adjust power, Space fires, A toggles auto-fire, R rents balls, P hits PUSH. Touch the handle to rotate and fire, or use the left/right presets.
 
-## TOKYO NEON v2
+## TOKYO NEON · Matsuri edition
 
-- Original neon/chrome cabinet, illuminated mechanical crown, glass reflection and HD cached metallic sprites.
+- Original festival-themed lacquer and chrome cabinet, phoenix-like gold feather artwork, jewel lights, glass reflections and HD cached metallic sprites.
+- Explicit multilingual font fallbacks for Japanese, Traditional Chinese and numeric readouts.
 - Fixed 60 Hz game simulation and 240 Hz tray simulation with spatial collision buckets, restitution, friction, upper/lower trays, and conserved virtual ball inventory.
 - Touch-friendly controls, left/right presets and compact portrait, desktop and landscape layouts.
 - Offline entertainment only: virtual IC credit and virtual balls have no monetary value.

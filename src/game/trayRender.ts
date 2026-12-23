@@ -38,9 +38,9 @@ export function drawTray(ctx: CanvasRenderingContext2D, tray: TrayWorld, snap: G
   ctx.save();ctx.translate(1,47);ctx.scale(.61,.61);bowl(ctx,tray.balls,tray.pendingPour,tray.spoutX,time,"#53f6ff");ctx.restore();
   ctx.save();ctx.translate(246,75);ctx.scale(.38,.38);bowl(ctx,tray.lowerBalls,tray.lowerPending,90,time,"#ff70c6");ctx.restore();
   ctx.fillStyle="#071224";rr(ctx,8,5,229,21,6);ctx.fill();rr(ctx,252,5,140,21,6);ctx.fill();
-  ctx.font="900 12px sans-serif";ctx.textAlign="left";ctx.fillStyle="#7ef5ff";ctx.fillText("上皿  ·  UPPER",14,19);
+  ctx.font="900 12px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";ctx.textAlign="left";ctx.fillStyle="#7ef5ff";ctx.fillText("上皿  ·  UPPER",14,19);
   ctx.fillStyle="#ff99d4";ctx.fillText("下皿",258,19);
   ctx.textAlign="right";ctx.fillStyle="#fff";ctx.fillText(String(tray.balls.length),231,19);ctx.fillText(String(snap.overflow),386,19);
-  ctx.font="bold 9px sans-serif";ctx.fillStyle="#a8b8da";ctx.textAlign="left";ctx.fillText(tray.pendingPour ? "払出中  +" + tray.pendingPour : "鋼珠供給",11,38);
+  ctx.font="bold 9px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";ctx.fillStyle="#a8b8da";ctx.textAlign="left";ctx.fillText(tray.pendingPour ? "払出中  +" + tray.pendingPour : "鋼珠供給",11,38);
   ctx.fillText(tray.lowerPending ? "OVERFLOW ↓" : "持ち玉",257,38);
 }

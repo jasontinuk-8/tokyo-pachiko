@@ -104,34 +104,104 @@ function brassPin(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   const size=r*16/3.5;
   ctx.drawImage(pinSprite,x-size/2,y-size/2,size,size);
 }
+// Original Matsuri cabinet artwork. All ornaments are engraved into the
+// backplate (not colliders); real pins/rails/pockets are drawn on top.
+function enamel(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, dark: string): void {
+  g.save();
+  const chrome=g.createLinearGradient(x-r,y-r,x+r,y+r);
+  chrome.addColorStop(0,"#fff9c9");chrome.addColorStop(.22,"#d2a14b");chrome.addColorStop(.47,"#54290b");
+  chrome.addColorStop(.68,"#fff0a1");chrome.addColorStop(1,"#7c3b13");
+  g.fillStyle=chrome;g.beginPath();g.arc(x,y,r+3,0,Math.PI*2);g.fill();
+  const gem=g.createRadialGradient(x-r*.43,y-r*.48,0,x,y,r);
+  gem.addColorStop(0,"#fff");gem.addColorStop(.23,color);gem.addColorStop(.62,dark);gem.addColorStop(.83,color);gem.addColorStop(1,"#240b22");
+  g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=gem;g.fill();
+  g.strokeStyle="#fff1bd";g.lineWidth=.65;g.stroke();
+  g.beginPath();g.ellipse(x-r*.25,y-r*.43,r*.53,r*.23,-.3,0,Math.PI*2);g.fillStyle="#ffffff80";g.fill();
+  g.restore();
+}
+function blossom(g: CanvasRenderingContext2D, x:number,y:number,r:number,c:string,rot:number):void{
+  g.save();g.translate(x,y);g.rotate(rot);
+  for(let k=0;k<5;k++){g.rotate(Math.PI*2/5);g.beginPath();g.moveTo(0,0);g.bezierCurveTo(-r*.78,-r*.7,-r*.45,-r*1.2,0,-r*.97);g.bezierCurveTo(r*.45,-r*1.2,r*.78,-r*.7,0,0);g.fillStyle=c;g.fill();g.strokeStyle="#ffe19e91";g.lineWidth=.7;g.stroke();}
+  g.beginPath();g.arc(0,0,r*.23,0,Math.PI*2);g.fillStyle="#ffdf80";g.fill();g.restore();
+}
+function gold(g:CanvasRenderingContext2D,x:number,y:number,x1:number,y1:number):CanvasGradient{
+ const v=g.createLinearGradient(x,y,x1,y1);v.addColorStop(0,"#ffefb0");v.addColorStop(.15,"#ca8930");v.addColorStop(.36,"#fff4bf");v.addColorStop(.54,"#8c3b12");v.addColorStop(.77,"#edb742");v.addColorStop(1,"#6d2b17");return v;
+}
+function fan(g:CanvasRenderingContext2D,x:number,y:number,r:number,angle:number):void{
+ g.save();g.translate(x,y);g.rotate(angle);
+ for(let i=0;i<11;i++){
+   const a=-2.76+i*.25,b=a+.25;
+   g.beginPath();g.moveTo(0,0);g.arc(0,0,r,a,b);g.closePath();
+   const u=g.createLinearGradient(0,0,Math.cos((a+b)/2)*r,Math.sin((a+b)/2)*r);
+   u.addColorStop(0,"#261239");u.addColorStop(.75,i%2?"#bc286d":"#4b58ac");u.addColorStop(1,i%2?"#ff84a8":"#a6aaff");
+   g.fillStyle=u;g.fill();g.strokeStyle="#f9ce71";g.lineWidth=1;g.stroke();
+ }
+ g.beginPath();g.arc(0,0,r,-2.76,-.01);g.strokeStyle=gold(g,-r,-r,r,0);g.lineWidth=4;g.stroke();
+ enamel(g,0,0,5,"#f9c969","#b85b21");g.restore();
+}
 let fieldTexture: HTMLCanvasElement | undefined;
 function drawFieldTexture(ctx: CanvasRenderingContext2D): void {
   if (!fieldTexture) {
-    fieldTexture=document.createElement("canvas");fieldTexture.width=PLAY_W*2;fieldTexture.height=PLAY_H*2;
-    const g=fieldTexture.getContext("2d")!;g.scale(2,2);
-    const bg=g.createRadialGradient(200,275,20,200,345,410);
-    bg.addColorStop(0,"#293366");bg.addColorStop(.42,"#101b3c");bg.addColorStop(1,"#060a1f");
+    fieldTexture=document.createElement("canvas");fieldTexture.width=PLAY_W*3;fieldTexture.height=PLAY_H*3;
+    const g=fieldTexture.getContext("2d")!;g.scale(3,3);
+    const bg=g.createLinearGradient(0,0,400,720);
+    bg.addColorStop(0,"#260c55");bg.addColorStop(.22,"#6d226e");bg.addColorStop(.39,"#a33968");bg.addColorStop(.57,"#174b69");bg.addColorStop(.79,"#18524f");bg.addColorStop(1,"#542435");
     g.fillStyle=bg;g.fillRect(0,0,400,720);
-    // Original futuristic Tokyo skyline etched into the acrylic backplate.
-    g.save();g.globalAlpha=.2;
-    for(let i=0;i<20;i++){
-      const x=i*23-12, h=50+(i*37%150), y=660-h;
-      g.fillStyle=i%2?"#361d64":"#174e80";g.fillRect(x,y,17,h);
-      g.strokeStyle="#69c8ff";g.strokeRect(x,y,17,h);
-      for(let j=0;j<h-12;j+=10){g.fillStyle=j%3?"#a9dbff":"#f7a8ff";g.fillRect(x+4,y+5+j,3,4);g.fillRect(x+10,y+5+j,3,4);}
-    }
+    // Fine repeating seigaiha wave pattern, metallic foil flecks and curved flourishes.
+    for(let y=14;y<720;y+=24){for(let x=-20;x<430;x+=34){
+      const xx=x+(Math.floor(y/24)%2)*17;
+      for(let r=7;r<19;r+=5){g.beginPath();g.arc(xx,y,r,Math.PI,2*Math.PI);g.strokeStyle="#fff5b324";g.lineWidth=.65;g.stroke();}
+    }}
+    // Bright circular festival artwork behind the lower nailing area.
+    const sun=g.createRadialGradient(200,403,12,200,423,138);
+    sun.addColorStop(0,"#ffdf91");sun.addColorStop(.32,"#d98765");sun.addColorStop(.71,"#752d87");sun.addColorStop(1,"#46257c00");
+    g.fillStyle=sun;g.beginPath();g.ellipse(200,443,150,168,0,0,Math.PI*2);g.fill();
+    g.save();g.globalAlpha=.36;g.fillStyle="#ffdb8a";
+    for(let i=0;i<28;i++){const a=i*Math.PI/14;g.beginPath();g.moveTo(200,420);g.lineTo(200+Math.cos(a)*165,420+Math.sin(a)*178);g.lineTo(200+Math.cos(a+.07)*165,420+Math.sin(a+.07)*178);g.closePath();g.fill();}
     g.restore();
-    g.strokeStyle="rgba(67,192,252,.13)";g.lineWidth=1;
-    for(let i=0;i<16;i++){g.beginPath();g.arc(200,370,40+i*21,0,Math.PI*2);g.stroke();}
-    g.strokeStyle="rgba(234,105,251,.18)";
-    for(let i=0;i<9;i++){g.beginPath();g.moveTo(30+i*46,690);g.lineTo(200+(i-4)*8,305);g.stroke();}
-    const rail=g.createLinearGradient(0,0,400,0);rail.addColorStop(0,"#111b34");rail.addColorStop(.08,"#6a829a");rail.addColorStop(.12,"#152040");rail.addColorStop(.88,"#151c45");rail.addColorStop(.95,"#c288dc");rail.addColorStop(1,"#10162e");
-    g.strokeStyle=rail;g.lineWidth=17;g.beginPath();g.roundRect(6,6,388,708,24);g.stroke();
-    g.strokeStyle="#68e5ff";g.lineWidth=1.6;g.beginPath();g.roundRect(14,15,372,690,19);g.stroke();
-    g.fillStyle="rgba(65,129,218,.17)";
-    for(let i=0;i<9;i++){g.fillRect(19,112+i*63,7,36);g.fillRect(374,112+i*63,7,36);}
-    g.font="900 33px sans-serif";g.textAlign="center";g.fillStyle="rgba(141,211,255,.18)";g.fillText("TOKYO",200,460);
-    g.font="900 26px sans-serif";g.fillText("NEON",200,492);
+    // Twin golden phoenix-like feather scrolls, a new hand-drawn motif.
+    for(const side of [-1,1]){
+      g.save();g.translate(200,443);g.scale(side,1);
+      for(let j=0;j<9;j++){
+        const y=-82+j*21; const rg=g.createLinearGradient(8,y,144,y-45);
+        rg.addColorStop(0,"#663085");rg.addColorStop(.37,j%2?"#df657d":"#ef9e31");rg.addColorStop(.74,j%2?"#ffd17b":"#fff5ac");rg.addColorStop(1,"#8d2f46");
+        g.beginPath();g.moveTo(7,42);g.bezierCurveTo(52,-12,53,y-24,146,y-46);g.bezierCurveTo(109,y+10,91,y+48,8,61);g.closePath();g.fillStyle=rg;g.fill();g.strokeStyle="#ffdb82";g.lineWidth=1.15;g.stroke();
+        g.beginPath();g.moveTo(19,42);g.quadraticCurveTo(70,y+10,137,y-40);g.strokeStyle="#b25836";g.lineWidth=.8;g.stroke();
+      }
+      g.restore();
+    }
+    // Seal-shaped ornament in the lower centre, rather than a copied character.
+    g.save();g.translate(200,428);
+    for(let i=0;i<12;i++){g.rotate(Math.PI/6);g.beginPath();g.ellipse(0,-38,9,21,0,0,Math.PI*2);g.fillStyle=i%2?"#d33c7a":"#ea9b25";g.fill();g.strokeStyle="#ffdfa6";g.lineWidth=1.3;g.stroke();}
+    g.restore();enamel(g,200,428,31,"#fb752a","#6c1d61");
+    g.font="900 31px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";g.textAlign="center";g.lineWidth=3;g.strokeStyle="#6c231c";g.strokeText("祭",200,440);g.fillStyle="#fff2bd";g.fillText("祭",200,440);
+    // Sculptural folding fans and scattered blossoms sit below the transparent glass.
+    fan(g,100,647,75,-.28);fan(g,300,647,75,.28);
+    for(let i=0;i<39;i++){
+      const side=i%2?1:-1;const y=100+(i*71%540);const x=200+side*(55+(i*37%108));
+      blossom(g,x,y,6+(i*13%13),i%3===0?"#eacc7ba1":i%2?"#f691cfb2":"#e8358cb7",i*.8);
+    }
+    // Fluted metal inner oval with gold rims and jewellery-like lamp covers.
+    g.save();g.beginPath();g.roundRect(8,8,384,704,[104,104,88,88]);
+    g.strokeStyle="#180c30";g.lineWidth=20;g.stroke();
+    g.strokeStyle=gold(g,0,30,400,680);g.lineWidth=13;g.stroke();
+    g.strokeStyle="#fff0bb";g.lineWidth=1.4;g.stroke();g.restore();
+    for(let i=0;i<18;i++){
+      const y=88+i*31;const c=["#ff537c","#ffe773","#72d9e9","#bda3ff"][i%4]!;
+      enamel(g,37,y,5.8,c,"#6b2451");enamel(g,363,y,5.8,c,"#6b2451");
+    }
+    for(const side of [-1,1]){
+      for(let i=0;i<5;i++){const a=(.18+i*.19)*Math.PI; const x=200+side*Math.cos(a)*155; const y=30+Math.sin(a)*25;
+        enamel(g,x,y,6.6,["#ff73a7","#e2bbff","#b4f4f1"][i%3]!,"#6e154b");
+      }
+    }
+    // Silver rectangular cabinet outside rounded glass arch, retaining the real rails.
+    const rail=g.createLinearGradient(0,0,400,0);rail.addColorStop(0,"#17172c");rail.addColorStop(.022,"#e3e6ef");rail.addColorStop(.038,"#7b829c");rail.addColorStop(.055,"#f9fbff");rail.addColorStop(.94,"#fcf5e4");rail.addColorStop(.97,"#63677a");rail.addColorStop(.988,"#f4faff");rail.addColorStop(1,"#1c1b2a");
+    g.strokeStyle=rail;g.lineWidth=10;g.beginPath();g.roundRect(4,4,392,712,22);g.stroke();
+    g.strokeStyle="#fae5a7";g.lineWidth=1;g.beginPath();g.roundRect(10,10,380,700,26);g.stroke();
+    // Decorative manufacturer plate on the lower playfield.
+    g.fillStyle="#251536";g.beginPath();g.roundRect(123,640,154,29,10);g.fill();g.strokeStyle=gold(g,123,640,277,669);g.lineWidth=4;g.stroke();
+    g.font="italic 900 17px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";g.textAlign="center";g.fillStyle="#fff0ae";g.fillText("MATSURI",200,660);
   }
   ctx.drawImage(fieldTexture,0,0,PLAY_W,PLAY_H);
 }
@@ -212,8 +282,8 @@ function drawYakumono(ctx: CanvasRenderingContext2D, snap: GameSnapshot, time: n
     ctx.save();ctx.translate(x+side*35,y-2);ctx.scale(side,1);ctx.rotate(open?-.34:0);
     for(let i=0;i<3;i++){
       const fin=ctx.createLinearGradient(0,-25,44,8);
-      fin.addColorStop(0,"#d1faff");fin.addColorStop(.3,open?"#ffcf58":"#4a94d1");fin.addColorStop(.62,open?"#e13ab1":"#314078");fin.addColorStop(1,"#0b1435");
-      ctx.beginPath();ctx.moveTo(0,5);ctx.lineTo(32+i*15,-28+i*11);ctx.lineTo(37+i*15,-9+i*8);ctx.lineTo(9,13);ctx.closePath();ctx.fillStyle=fin;ctx.fill();ctx.strokeStyle=open?"#ffd781":"#65dcff";ctx.lineWidth=1.2;ctx.stroke();
+      fin.addColorStop(0,"#d1faff");fin.addColorStop(.3,open?"#ffcf58":"#ffce62");fin.addColorStop(.62,open?"#e13ab1":"#a82e69");fin.addColorStop(1,"#0b1435");
+      ctx.beginPath();ctx.moveTo(0,5);ctx.lineTo(32+i*15,-28+i*11);ctx.lineTo(37+i*15,-9+i*8);ctx.lineTo(9,13);ctx.closePath();ctx.fillStyle=fin;ctx.fill();ctx.strokeStyle=open?"#ffd781":"#ffdf88";ctx.lineWidth=1.2;ctx.stroke();
     }ctx.restore();
   }
   const body = ctx.createLinearGradient(x - 46, y - 16, x + 46, y + 18);
@@ -228,7 +298,7 @@ function drawYakumono(ctx: CanvasRenderingContext2D, snap: GameSnapshot, time: n
   for (const side of [-1,1]) {
     const cx=x+side*30;
     const lens=ctx.createRadialGradient(cx-2,y-4,0,cx,y,8);
-    lens.addColorStop(0,"#ffffff");lens.addColorStop(.2,open?"#fff3a5":"#88edff");lens.addColorStop(.5,open?"#ff5bb7":"#1767a5");lens.addColorStop(1,"#141b39");
+    lens.addColorStop(0,"#ffffff");lens.addColorStop(.2,open?"#fff3a5":"#fca4c8");lens.addColorStop(.5,open?"#ff5bb7":"#8c246a");lens.addColorStop(1,"#141b39");
     ctx.beginPath();ctx.arc(cx,y,8,0,Math.PI*2);ctx.fillStyle=lens;ctx.fill();ctx.strokeStyle="#bfd7ff";ctx.lineWidth=1.1;ctx.stroke();
   }
   const core=ctx.createRadialGradient(x-5,y-7,0,x,y,21);
@@ -236,7 +306,7 @@ function drawYakumono(ctx: CanvasRenderingContext2D, snap: GameSnapshot, time: n
   ctx.beginPath();ctx.moveTo(x,y-18);ctx.lineTo(x+18,y-7);ctx.lineTo(x+14,y+12);ctx.lineTo(x,y+20);ctx.lineTo(x-14,y+12);ctx.lineTo(x-18,y-7);ctx.closePath();
   ctx.fillStyle=core;ctx.fill();ctx.strokeStyle="#e0f4ff";ctx.lineWidth=1.8;ctx.stroke();
   ctx.fillStyle="rgba(255,255,255,.52)";ctx.beginPath();ctx.moveTo(x,y-15);ctx.lineTo(x+15,y-6);ctx.lineTo(x,y+2);ctx.lineTo(x-15,y-6);ctx.closePath();ctx.fill();
-  ctx.fillStyle=open?"#fff5cd":"#e1f4ff";ctx.font="900 9px sans-serif";ctx.textAlign="center";ctx.fillText(open?"OPEN":"役物",x,y+7);
+  ctx.fillStyle=open?"#fff5cd":"#e1f4ff";ctx.font="900 9px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";ctx.textAlign="center";ctx.fillText(open?"OPEN":"役物",x,y+7);
 
   if (open) {
     ctx.strokeStyle = `rgba(255, 230, 120, ${0.35 + Math.sin(time * 10) * 0.25})`;
@@ -265,22 +335,22 @@ export function drawPlayfield(
   // Discrete moving lights, without whole-screen flashing.
   for (let i=0;i<13;i++){
     const y=48+i*51;
-    const strength=.3+.7*Math.pow((Math.sin(time*3-i*.55)+1)/2,2);
-    ctx.fillStyle=special ? `rgba(255,100,191,${strength})` : `rgba(75,225,255,${strength})`;
-    ctx.fillRect(19,y,5,25);ctx.fillRect(376,y,5,25);
+    const strength=.25+.65*Math.pow((Math.sin(time*2.7-i*.55)+1)/2,2);
+    ctx.fillStyle=special ? `rgba(255,218,108,${strength})` : `hsla(${i*27+315},95%,74%,${strength})`;
+    ctx.fillRect(17,y,4,20);ctx.fillRect(379,y,4,20);
   }
 
-  ctx.font = "800 11px sans-serif";
+  ctx.font = "800 11px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.fillStyle = snap.power < 0.74 ? "#ffe08a" : "rgba(255,224,138,0.4)";
   ctx.fillText("左打ち", 54, 84);
   ctx.fillStyle = "rgba(160, 230, 255, 0.9)";
-  ctx.font = "800 8px sans-serif";
+  ctx.font = "800 8px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.fillText("ワープ", 96, 184);
   ctx.fillStyle = snap.power >= 0.74 || snap.promptRight ? "#ff6b6b" : "rgba(255,107,107,0.4)";
-  ctx.font = "800 11px sans-serif";
+  ctx.font = "800 11px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.fillText("右打ち", 330, 84);
 
-  ctx.fillStyle = "rgba(8,16,12,0.62)";
+  ctx.fillStyle = "rgba(15,9,30,0.74)";
   ctx.fillRect(12, 78, 30, 622);
   ctx.strokeStyle = "rgba(232, 200, 110, 0.55)";
   ctx.strokeRect(12, 78, 30, 622);
@@ -316,22 +386,23 @@ export function drawPlayfield(
   ctx.shadowOffsetY = 6;
   const bezel = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
   bezel.addColorStop(0, "#ffffff");
-  bezel.addColorStop(.17,"#a8b5e6");
-  bezel.addColorStop(.30,"#27334d");
-  bezel.addColorStop(.45,"#d3e9ff");
-  bezel.addColorStop(.65,"#8f59b7");
-  bezel.addColorStop(.8,"#ffd3f2");
+  bezel.addColorStop(.17,"#c99635");
+  bezel.addColorStop(.30,"#6c281c");
+  bezel.addColorStop(.45,"#fff3aa");
+  bezel.addColorStop(.65,"#a44d20");
+  bezel.addColorStop(.8,"#fff0b5");
   bezel.addColorStop(1,"#2f1746");
-  roundRect(ctx, bx, by, bw, bh, 16);
+  roundRect(ctx, bx, by, bw, bh, 21);
   ctx.fillStyle = bezel;
   ctx.fill();
   ctx.restore();
+  for(const side of [-1,1]) for(let j=0;j<7;j++){enamel(ctx,200+side*(LCD.w/2+7),LCD.y+12+j*25,3.7,special?"#ffec7e":"#ff6d93","#8d144c");}
   roundRect(ctx, LCD.x - 4, LCD.y - 4, LCD.w + 8, LCD.h + 8, 10);
   ctx.fillStyle = "#12080a";
   ctx.fill();
 
   ctx.save();
-  ctx.strokeStyle=special?"#ff7bcf":"#62eaff";ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=10;ctx.lineWidth=2.5;
+  ctx.strokeStyle=special?"#fff1a1":"#ffd36a";ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=10;ctx.lineWidth=2.5;
   roundRect(ctx,LCD.x-7,LCD.y-7,LCD.w+14,LCD.h+14,12);ctx.stroke();ctx.restore();
   drawLcd(ctx, snap, time);
 
@@ -343,7 +414,7 @@ export function drawPlayfield(
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = "#d8fff0";
-  ctx.font = "800 8px sans-serif";
+  ctx.font = "800 8px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText("スルー", THRU.x, THRU.y + 3);
 
@@ -367,7 +438,7 @@ export function drawPlayfield(
     ctx.strokeStyle = pocket.kind === "heso" ? "#ffcf5a" : "#c9a227";
     ctx.stroke();
     ctx.fillStyle = "#ffe9a8";
-    ctx.font = "800 8px sans-serif";
+    ctx.font = "800 8px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
     ctx.fillText(pocket.kind === "heso" ? "ヘソ" : `${pocket.payout}`, pocket.x, pocket.y + 3);
   }
   ctx.textAlign = "left";
@@ -383,7 +454,7 @@ export function drawPlayfield(
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = snap.attackerOpen ? "#3a1400" : "#d8c48a";
-  ctx.font = "800 10px sans-serif";
+  ctx.font = "800 10px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText(snap.attackerOpen ? "アタッカー OPEN" : "アタッカー", ATTACKER.x + ATTACKER.w / 2, ATTACKER.y + 16);
   ctx.restore();
@@ -394,7 +465,7 @@ export function drawPlayfield(
   ctx.fillStyle = "#050805";
   ctx.fill();
   ctx.fillStyle = "rgba(255,220,150,0.55)";
-  ctx.font = "800 9px sans-serif";
+  ctx.font = "800 9px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText("アウト口", 200, 714);
   ctx.textAlign = "left";
@@ -428,7 +499,7 @@ export function drawPlayfield(
   }
 
   ctx.fillStyle = "rgba(255,230,170,0.75)";
-  ctx.font = "800 9px sans-serif";
+  ctx.font = "800 9px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText("スタート", HESO.x, HESO.y + 22);
   ctx.textAlign = "left";
@@ -447,7 +518,7 @@ function drawArrowBanner(
   ctx.fillStyle = bg;
   ctx.fill();
   ctx.fillStyle = fg;
-  ctx.font = "900 12px sans-serif";
+  ctx.font = "900 12px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText(text, 200, 42);
   ctx.restore();
@@ -458,9 +529,9 @@ function drawLcd(ctx: CanvasRenderingContext2D, snap: GameSnapshot, time: number
   const { x, y, w, h } = LCD;
   const screen = ctx.createLinearGradient(x, y, x, y + h);
   const hot = snap.mode === "superReach" || snap.mode === "fever" || snap.mode === "jackpot";
-  screen.addColorStop(0, hot ? "#6e1649" : "#152953");
-  screen.addColorStop(.54, "#080b1f");
-  screen.addColorStop(1, hot ? "#541559" : "#281d4b");
+  screen.addColorStop(0, hot ? "#7f1640" : "#451331");
+  screen.addColorStop(.54, "#100718");
+  screen.addColorStop(1, hot ? "#611447" : "#4d102c");
   ctx.fillStyle = screen;
   ctx.fillRect(x, y, w, h);
 
@@ -471,11 +542,11 @@ function drawLcd(ctx: CanvasRenderingContext2D, snap: GameSnapshot, time: number
   ctx.restore();
 
   ctx.fillStyle = snap.mode === "fever" || snap.mode === "jackpot" || snap.mode === "rush" ? "#ffd24a" : "#ff8fb3";
-  ctx.font = "800 11px sans-serif";
+  ctx.font = "800 11px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText(snap.lcdBanner, x + w / 2, y + 16);
   ctx.fillStyle = "#f3d7a1";
-  ctx.font = "700 10px sans-serif";
+  ctx.font = "700 10px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.fillText(snap.lcdSub, x + w / 2, y + 30);
 
   const reelW = 42;
@@ -488,7 +559,7 @@ function drawLcd(ctx: CanvasRenderingContext2D, snap: GameSnapshot, time: number
     const rx = rx0 + i * (reelW + gap);
     roundRect(ctx, rx, ry, reelW, reelH, 6);
     const reel = ctx.createLinearGradient(0,ry,0,ry+reelH);
-    reel.addColorStop(0,"#050913");reel.addColorStop(.45,"#28334c");reel.addColorStop(.56,"#131b34");reel.addColorStop(1,"#060711");ctx.fillStyle=reel;
+    reel.addColorStop(0,"#050913");reel.addColorStop(.45,"#5b2459");reel.addColorStop(.56,"#280b2d");reel.addColorStop(1,"#060711");ctx.fillStyle=reel;
     ctx.fill();
     ctx.strokeStyle = snap.reels.values[i] === 7 ? "#ffd24a" : "#6d5a3a";
     ctx.stroke();
@@ -528,26 +599,26 @@ function drawLcd(ctx: CanvasRenderingContext2D, snap: GameSnapshot, time: number
     }
   }
   ctx.fillStyle = "rgba(255,230,170,0.85)";
-  ctx.font = "800 9px sans-serif";
+  ctx.font = "800 9px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText("保留", x + 18, y + h - 14);
   ctx.textAlign = "center";
 
   if (snap.cutIn) {
     ctx.fillStyle = `rgba(255, 70, 90, ${0.7 + Math.sin(time * 14) * 0.25})`;
-    ctx.font = "900 12px sans-serif";
+    ctx.font = "900 12px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
     ctx.fillText(snap.cutIn, x + w / 2, y + h - 34);
   } else if (snap.mode === "reach") {
     ctx.fillStyle = `rgba(255, 80, 80, ${0.55 + Math.sin(time * 12) * 0.35})`;
-    ctx.font = "900 13px sans-serif";
+    ctx.font = "900 13px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
     ctx.fillText("リーチ!", x + w / 2, y + h - 32);
   } else if (snap.mode === "superReach") {
     ctx.fillStyle = "#ffe27a";
-    ctx.font = "900 12px sans-serif";
+    ctx.font = "900 12px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
     ctx.fillText(`SP ${snap.reachCountdown.toFixed(1)}s`, x + w / 2, y + h - 32);
   } else if (snap.mode === "rush") {
     ctx.fillStyle = "#7dffb3";
-    ctx.font = "800 11px sans-serif";
+    ctx.font = "800 11px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
     ctx.fillText("RUSH / ST", x + w / 2, y + h - 32);
   }
   ctx.textAlign = "left";
@@ -560,10 +631,10 @@ function drawReelDigit(
   y: number,
   blur: boolean,
 ): void {
-  ctx.font = "italic 900 40px sans-serif";
+  ctx.font = "italic 900 40px Noto Sans CJK JP, Hiragino Sans, PingFang TC, Inter, Arial, sans-serif";
   ctx.textAlign = "center";
   const digit=ctx.createLinearGradient(0,y-32,0,y+5);
-  digit.addColorStop(0,"#ffffff"); digit.addColorStop(.38,n===7?"#ffe28e":"#b9e9ff");digit.addColorStop(.55,n===7?"#ff8c22":"#749dff");digit.addColorStop(1,n===7?"#ffcf4a":"#fff");
+  digit.addColorStop(0,"#ffffff"); digit.addColorStop(.38,n===7?"#ffe28e":"#fff0bb");digit.addColorStop(.55,n===7?"#ff8c22":"#e564a2");digit.addColorStop(1,n===7?"#ffcf4a":"#fff");
   ctx.fillStyle=digit;ctx.strokeStyle=n===7?"#842b09":"#152056";ctx.lineWidth=2;
   ctx.strokeText(String(n),x,y);
   if (blur) ctx.globalAlpha = 0.85;
