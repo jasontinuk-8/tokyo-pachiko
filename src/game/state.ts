@@ -41,7 +41,7 @@ export type GameMode =
 
 export type GameEvent =
   | { type: "launch" }
-  | { type: "pin"; speed: number; x:number; y:number; stud:boolean }
+  | { type: "pin" | "windmill" | "ball" | "wall"; speed:number; x:number; y:number; pan:number }
   | { type: "heso" }
   | { type: "side" }
   | { type: "thru" }
@@ -306,8 +306,9 @@ export class PachinkoGame {
       this.events.push({ type: "trayHit", speed: hit.speed, x: hit.x });
     }
     for (const hit of this.world.hits) {
-      if (hit.kind === "pin" || hit.kind === "windmill") {
-        this.events.push({ type: "pin", speed: hit.speed, x:hit.x, y:hit.y, stud:hit.kind==="pin" });
+      if (hit.kind !== "tray") {
+        const pan=this.world.sakura?(hit.x-525)/435:(hit.x-200)/200;
+        this.events.push({ type:hit.kind, speed:hit.speed, x:hit.x, y:hit.y,pan });
       }
     }
     for (const cap of this.world.captures) {
@@ -640,6 +641,8 @@ export class PachinkoGame {
 
   private startFever(): void {
     this.mode = "fever";
+    this.pushReady=false;
+    this.reachCountdown=0;
     this.reels.spinning = [false, false, false];
     this.feverRound = 1;
     this.feverHits = 0;

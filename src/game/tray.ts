@@ -3,7 +3,7 @@ import type { HitEvent, TrayBall } from "./types";
 
 // The camera faces the glass at z = 0. All dimensions include the radius of
 // the ball. The renderer uses these very same dimensions for the two shells.
-export const DEPTH = 29.5, FLOOR = 115, MOUTH = 25;
+export const DEPTH = 19.8, FLOOR = 115, MOUTH = 25;
 export const UPPER = { left: 10, right: 220, outlet: 115, capacity: TRAY_RENDER_CAP };
 export const LOWER = { left: 235, right: 390, outlet: 312.5, capacity: 70 };
 export type Basin = typeof UPPER;
@@ -19,6 +19,27 @@ export class TrayWorld {
   pendingPour = 0;
   lowerPending = 0;
   private stored = 0;
+  private radius = R;
+  private depth = DEPTH;
+  // In the stacked layout the upper glass is 227.5 rather than 400 units
+  // wide. Keep the diameter equal to the field ball, including contacts.
+  fitDrawer(stacked:boolean):void {
+    const scale=stacked?227.5/TRAY_W:1;
+    const r=R*scale;
+    if(r===this.radius)return;
+    const ratio=r/this.radius;
+    this.depth=DEPTH*scale;this.radius=r;
+    for(const bin of [this.balls,this.lowerBalls]){
+      for(const b of bin) {
+        b.r=r;b.z*=ratio;
+        if(b.settled)b.y=Math.max(MOUTH,FLOOR-(FLOOR-b.y)*ratio);
+        b.settled=false;
+        b.wx/=ratio;b.wy/=ratio;b.wz/=ratio;
+      }
+    }
+    this.upperRest=this.lowerRest=0;
+    this.revision++;
+  }
   private accumulator = 0;
   private pourClock = 0;
   private lowerClock = 0;
@@ -126,10 +147,11 @@ export class TrayWorld {
   // Alternate between the six lanes inside each steel chute. A blocked lane
   // cannot eject another ball into the volume occupied by a preceding ball.
   private dispense(balls: TrayBall[], bin: Basin): boolean {
+    const R=this.radius;
     for (let i = 0; i < SLOTS.length; i++) {
       const slot = SLOTS[(this.nextId + i) % SLOTS.length]!;
-      const x = bin.outlet + (slot % 3 - 1) * 14;
-      const z = slot < 3 ? 7.5 : DEPTH - 7.5;
+      const x = bin.outlet + (slot % 3 - 1) * 10.5;
+      const z = slot < 3 ? R*1.1 : this.depth-R*1.1;
       if (balls.some(b => (b.x-x)**2 + (b.y-MOUTH)**2 + (b.z-z)**2 < 4*R*R)) continue;
       if (balls.length === bin.capacity) {
         // The hidden return magazine takes a ball at the bottom, leaving
@@ -139,10 +161,11 @@ export class TrayWorld {
       }
       if (bin === UPPER) this.upperRest = 0;
       else this.lowerRest = 0;
+      const vx=(Math.random()-.5)*211, vz=(Math.random()-.5)*101;
       balls.push({
         id: this.nextId++, x, y: MOUTH, z, r: R,
-        vx: (Math.random() - .5) * 225, vy: 48 + Math.random() * 52,
-        vz: (Math.random() - .5) * 135, spin: Math.random() * Math.PI * 2, settled: false,
+        vx, vy: 48 + Math.random() * 52,
+        vz, wx:-vz*.4/R, wy:0, wz:vx*.42/R, spin: Math.random() * Math.PI * 2, settled: false,
       });
       return true;
     }
@@ -154,7 +177,8 @@ export class TrayWorld {
     for (const b of balls) {
       b.vx *= DRAG; b.vz *= DRAG; b.vy = (b.vy + TRAY_GRAVITY * STEP) * DRAG;
       b.x += b.vx * STEP; b.y += b.vy * STEP; b.z += b.vz * STEP;
-      b.spin += (b.vx + b.vz * .4) * STEP / b.r;
+      b.wx*=.997; b.wy*=.997; b.wz*=.997;
+      b.spin += (b.wz+.28*b.wx+.15*b.wy)*STEP;
       this.contain(b, bin);
     }
     // Shallow bins need only an XY broad phase. Narrow phase and impulses
@@ -190,30 +214,43 @@ export class TrayWorld {
       if (!b.settled) quiet = false;
     }
     const consecutive = quiet ? rest + 1 : 0;
-    if (consecutive === 3) for (const b of balls) b.vx = b.vy = b.vz = 0;
+    if (consecutive === 3) for (const b of balls) b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
     return consecutive;
   }
 
-  private contain(b: TrayBall, bin: Basin): void {
-    if (b.y + R > FLOOR) {
-      b.y = FLOOR - R;
-      if (b.vy > 80) this.hit(b.x, b.y, b.vy);
-      if (b.vy > 0) b.vy = b.vy > 50 ? -b.vy * .45 : 0;
-      const grip = b.vx*b.vx+b.vz*b.vz < 32*32 ? .78 : .93;
-      b.vx *= grip; b.vz *= grip;
-    }
-    if (b.y < MOUTH) { b.y = MOUTH; b.vy = Math.abs(b.vy) * .25; }
-    if (b.z < R) { b.z = R; b.vz = Math.abs(b.vz) * .54; }
-    if (b.z > DEPTH - R) { b.z = DEPTH - R; b.vz = -Math.abs(b.vz) * .54; }
-    if (b.x < bin.left + R || b.x > bin.right - R) {
-      if (Math.abs(b.vx) > 75) this.hit(b.x, b.y, Math.abs(b.vx));
-      const left = b.x < bin.left + R;
-      b.x = left ? bin.left + R : bin.right - R;
-      b.vx = Math.abs(b.vx) * (left ? .5 : -.5);
+  // Tangent velocity at the point of contact includes the rotation of
+  // the sphere. An impulse removes slip before rolling resistance takes over.
+  private rebound(b:TrayBall,nx:number,ny:number,nz:number,e:number):void{
+    const R=b.r;
+    const v=b.vx*nx+b.vy*ny+b.vz*nz;
+    if(v>=0)return;
+    if(v< -74)this.hit(b.x,b.y,-v);
+    const j=-v*(v< -44?1+e:1);
+    const tx=b.vx-v*nx-R*(b.wy*nz-b.wz*ny);
+    const ty=b.vy-v*ny-R*(b.wz*nx-b.wx*nz);
+    const tz=b.vz-v*nz-R*(b.wx*ny-b.wy*nx);
+    const f=Math.min(2/7,j*.215/Math.sqrt(tx*tx+ty*ty+tz*tz+.0001));
+    b.vx+=nx*j-f*tx;b.vy+=ny*j-f*ty;b.vz+=nz*j-f*tz;
+    const q=2.5*f/R;
+    b.wx+=q*(ny*tz-nz*ty);b.wy+=q*(nz*tx-nx*tz);b.wz+=q*(nx*ty-ny*tx);
+    if(ny<0&&v> -44){
+      const slow=Math.max(0,1-STEP*(2.6+24/Math.sqrt(b.vx*b.vx+b.vz*b.vz+.001)));
+      b.vx*=slow;b.vz*=slow;b.wx*=slow;b.wz*=slow;
     }
   }
 
+  private contain(b:TrayBall,bin:Basin):void{
+    const R=b.r;
+    if(b.y+R>FLOOR){b.y=FLOOR-R;this.rebound(b,0,-1,0,.48);}
+    if(b.y<MOUTH){b.y=MOUTH;this.rebound(b,0,1,0,.24);}
+    if(b.z<R){b.z=R;this.rebound(b,0,0,1,.51);}
+    if(b.z>this.depth-R){b.z=this.depth-R;this.rebound(b,0,0,-1,.51);}
+    if(b.x<bin.left+R){b.x=bin.left+R;this.rebound(b,1,0,0,.52);}
+    if(b.x>bin.right-R){b.x=bin.right-R;this.rebound(b,-1,0,0,.52);}
+  }
+
   private collide(a: TrayBall, b: TrayBall): void {
+    const R=a.r;
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const d2 = dx*dx + dy*dy + dz*dz;
     if (d2 >= 4*R*R) return;
@@ -225,10 +262,17 @@ export class TrayWorld {
     const vx = b.vx - a.vx, vy = b.vy - a.vy, vz = b.vz - a.vz;
     const vn = vx*nx + vy*ny + vz*nz;
     if (vn >= 0) return;
-    const bounce = vn < -80 ? .53 : vn < -46 ? .14 : 0;
+    const bounce = vn < -80 ? .62 : vn < -46 ? .18 : 0;
     const impulse = -(1 + bounce) * vn * .5;
-    const tx = vx - vn*nx, ty = vy - vn*ny, tz = vz - vn*nz;
-    const friction = Math.min(.45, impulse*.21 / Math.sqrt(tx*tx + ty*ty + tz*tz + .001));
+    const wx=a.wx+b.wx,wy=a.wy+b.wy,wz=a.wz+b.wz;
+    const tx=vx-vn*nx-R*(wy*nz-wz*ny);
+    const ty=vy-vn*ny-R*(wz*nx-wx*nz);
+    const tz=vz-vn*nz-R*(wx*ny-wy*nx);
+    const friction=Math.min(1/7,impulse*.17/Math.sqrt(tx*tx+ty*ty+tz*tz+.001));
+    const q=2.5*friction/R;
+    const rx=q*(ny*tz-nz*ty),ry=q*(nz*tx-nx*tz),rz=q*(nx*ty-ny*tx);
+    a.wx+=rx;a.wy+=ry;a.wz+=rz;
+    b.wx+=rx;b.wy+=ry;b.wz+=rz;
     const ix = impulse*nx - friction*tx, iy = impulse*ny - friction*ty, iz = impulse*nz - friction*tz;
     a.vx -= ix; a.vy -= iy; a.vz -= iz;
     b.vx += ix; b.vy += iy; b.vz += iz;

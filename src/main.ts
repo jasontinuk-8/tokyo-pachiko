@@ -141,7 +141,7 @@ async function unlockAudio(): Promise<void> {
   audio.setMuted(game.muted);
 }
 
-const skin = attachCabinet(app, game, unlockAudio, () => audio.setMuted(game.muted), resizeCanvas);
+const skin = attachCabinet(app, game, unlockAudio, audio, resizeCanvas);
 
 function setPower(power: number): void {
   game.setPower(power);
@@ -196,8 +196,8 @@ fireBtn.addEventListener("pointerdown", (ev) => {
 for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
   fireBtn.addEventListener(event, () => game.setFiring(false));
 }
-document.querySelector("#leftBtn")!.addEventListener("click", () => setPower(.4));
-document.querySelector("#rightBtn")!.addEventListener("click", () => setPower(.9));
+document.querySelector("#leftBtn")!.addEventListener("click", () => {setPower(.4);audio.direction(false);});
+document.querySelector("#rightBtn")!.addEventListener("click", () => {setPower(.9);audio.direction(true);});
 window.addEventListener("blur", () => { handleDragging = false; game.setFiring(false); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { game.setFiring(false); game.autoFire = false; }

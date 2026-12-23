@@ -1,7 +1,10 @@
 import "./skin.css";
+import type { ParlourAudio } from "../game/audio";
 import original from "./original.b64?raw";
 import hdURL from "./hd.b64?url&no-inline";
-import { drawLive, drawPins, retroPins, WIDTH, HEIGHT } from "./display";
+import { drawLive, drawPins, WIDTH, HEIGHT } from "./display";
+import { installSakura } from "../game/sakura";
+import { createWorld, setAttackerOpen, setTulipOpen } from "../game/physics";
 import { drawTray } from "../game/trayRender";
 import type { GameEvent, GameSnapshot, PachinkoGame } from "../game/state";
 import { RENT_YEN, RIGHT_POWER_MIN, LEFT_SHOOT_POWER, RIGHT_SHOOT_POWER } from "../game/constants";
@@ -10,7 +13,7 @@ type Quality = "original"|"hd";
 
 export function attachCabinet(
   root:HTMLElement, game:PachinkoGame, unlock:()=>Promise<void>,
-  changeVolume:()=>void, refit:()=>void
+  audio:ParlourAudio, refit:()=>void
 ){
   const query=new URLSearchParams(location.search);
   const section=document.createElement("main");
@@ -50,7 +53,7 @@ export function attachCabinet(
     <div class="readout"><span>IC <b id="balance"></b></span><span>持ち玉 <b id="stock"></b></span><span>大当たり <b id="wins"></b></span><span>連莊 <b id="streak"></b></span></div>
     <div class="short-row">
       <div class="settings-row"><button id="originalSkin">原圖</button><button id="hdSkin">高清</button><button id="festivalSkin">東京祭</button></div>
-      <div class="settings-row"><button id="retroMute"></button><button id="retroOdds"></button></div>
+      <div class="settings-row"><button id="retroMute"></button><button id="retroVoice"></button><button id="retroOdds"></button></div>
     </div>
     <label for="retroPower">發射強度 <b id="retroPercent"></b></label>
     <input id="retroPower" type="range" min="8" max="100" step="1" />
@@ -121,6 +124,7 @@ export function attachCabinet(
 
   function fit(){
     if(!retro)return;
+    game.tray.fitDrawer(tall.matches);
     const size=stage.getBoundingClientRect();
     // Supersample fine digits and bevels on small, low-density screens.
     const dpr=Math.min(3,Math.max(devicePixelRatio||1,Math.min(2,850/size.width)));
@@ -129,7 +133,7 @@ export function attachCabinet(
     ctx.setTransform(w/WIDTH,0,0,h/HEIGHT,0,0);
     pins.canvas.width=w;pins.canvas.height=h;
     pins.setTransform(w/WIDTH,0,0,h/HEIGHT,0,0);
-    drawPins(pins,img.dataset.quality==="hd");
+    drawPins(pins,game.world);
     idlePainted=false;
     drawTray(tray,game.tray,game.world.time,true);
     zoomRevision=-1;magnify();
@@ -175,11 +179,12 @@ export function attachCabinet(
   }
   function aim(right:boolean){
     game.setPower(right?RIGHT_SHOOT_POWER:LEFT_SHOOT_POWER);
+    audio.direction(right);
     if(!dialog.open){start();messageFor(right?"右打ち ▶":"◀ 左打ち",.9);}
     sync();
   }
   function openItems(){
-    game.setFiring(false);dialPointer=null;sync();dialog.showModal();
+    game.setFiring(false);dialPointer=null;sync();voiceStatus();dialog.showModal();
   }
   let zoomRevision=-1;
   function magnify(){
@@ -238,7 +243,14 @@ export function attachCabinet(
   node("#trayFire").onclick=()=>{if(game.pushReady||!game.autoFire)play();else stop();};
   node("#originalSkin").onclick=()=>qualitySelect("original");
   node("#hdSkin").onclick=()=>qualitySelect("hd");
-  node("#retroMute").onclick=()=>{game.toggleMute();changeVolume();sync();};
+  node("#retroMute").onclick=()=>{game.toggleMute();audio.setMuted(game.muted);if(!game.muted)void unlock();sync();};
+  function voiceStatus(){
+    const supported=Boolean(audio.japaneseVoice);
+    node("#retroVoice").disabled=!supported||game.muted;
+    text("#retroVoice",!supported?"未裝日語":audio.voiceEnabled&&!game.muted?"日語 ON":"日語 OFF");
+  }
+  node("#retroVoice").onclick=()=>{audio.toggleVoice();voiceStatus();};
+  window.speechSynthesis?.addEventListener?.("voiceschanged",voiceStatus);
   node("#retroOdds").onclick=()=>{game.setOddsMode(game.oddsMode==="fun"?"amadeji":"fun");sync();};
   slider.oninput=()=>{game.setPower(+slider.value/100);sync();};
   node("#closeItems").onclick=node("#resumeGame").onclick=()=>dialog.close();
@@ -249,15 +261,21 @@ export function attachCabinet(
   const back=document.createElement("button");
   back.id="returnToRetro";back.title="返回原圖機台";back.setAttribute("aria-label",back.title);
   root.querySelector(".marquee")!.append(back);
-  const matsuriLayout=game.world.pins, panelLayout=retroPins();
+  const matsuri=game.world, panel=createWorld();
+  installSakura(panel);
   function switchView(next:boolean){
     if(dialog.open)dialog.close();
     game.setFiring(false);retro=next;root.dataset.view=next?"retro":"matsuri";
-    game.world.pins=retro?panelLayout:matsuriLayout;
+    // Suspend the other board's shots in their own coordinates. A skin
+    // change never stretches an in-flight ball across a different layout.
+    const old=game.world;
+    game.world=retro?panel:matsuri;
+    game.world.time=old.time;game.world.fireCooldown=old.fireCooldown;
+    setAttackerOpen(game.world,old.attackerOpen);setTulipOpen(game.world,old.tulipOpen);
     if(next){
       if(game.rentCount||game.balls||game.mode!=="idle")start();
       fit();
-    }else refit();
+    }else { game.tray.fitDrawer(false);refit(); }
   }
   back.onclick=()=>switchView(true);
   node("#festivalSkin").onclick=()=>switchView(false);
@@ -270,6 +288,7 @@ export function attachCabinet(
     text("#balance","¥"+game.icYen);text("#stock",String(game.balls));
     text("#wins",String(game.bonusCount));text("#streak",String(game.feverStreak));
     text("#retroMute",game.muted?"音效 OFF":"音效 ON");
+    if(dialog.open)voiceStatus();
     text("#retroOdds",game.oddsMode==="fun"?"Showcase":"甘デジ 1/99");
     for(const k of ["#retroLeft","#trayLeft"])mark(k,game.power<RIGHT_POWER_MIN);
     for(const k of ["#retroRight","#trayRight"])mark(k,game.power>=RIGHT_POWER_MIN);
@@ -322,7 +341,7 @@ export function attachCabinet(
     }
     if(game.world.time-lastHud>.08){sync();lastHud=game.world.time;}
     const elapsed=played?game.world.time-startedAt:0;
-    drawLive(ctx,game.world,s,time,elapsed,events,game.world.time<messageEnd?message:"",img.dataset.quality==="hd",played);
+    drawLive(ctx,game.world,s,time,elapsed,events,game.world.time<messageEnd?message:"",img.dataset.quality==="hd",played,img);
   }
   return {active:()=>retro, paused:()=>dialog.open,draw};
 }

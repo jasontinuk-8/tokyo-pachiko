@@ -1,3 +1,4 @@
+import {launchSakura, stepSakura, muzzle, RADIUS, type Sakura} from "./sakura";
 import {
   BALL_R,
   FIRE_INTERVAL,
@@ -29,6 +30,7 @@ import type {
 } from "./types";
 
 export interface PhysicsWorld {
+  sakura?: Sakura;
   balls: Ball[];
   pins: Pin[];
   walls: Wall[];
@@ -67,6 +69,7 @@ export function createWorld(attackerOpen = false, tulipOpen = false): PhysicsWor
 }
 
 function rebuildGates(world: PhysicsWorld): void {
+  if(world.sakura)return;
   world.walls = buildWalls(world.attackerOpen, world.tulipOpen);
   world.pockets = buildPockets(world.attackerOpen, world.tulipOpen);
 }
@@ -95,6 +98,7 @@ export function classifyPower(power: number): "left" | "right" {
 export function spawnBall(world: PhysicsWorld, power: number): Ball | null {
   if (world.balls.length >= MAX_BALLS_ON_FIELD) return null;
   if (world.fireCooldown > 0) return null;
+  if(world.sakura && world.balls.some(b=>(b.x-muzzle.x)**2+(b.y-muzzle.y)**2<(RADIUS*2)**2))return null;
   const p = clamp(power, 0.08, 1);
   const speed = launchSpeed(p);
   const ball: Ball = {
@@ -105,6 +109,7 @@ export function spawnBall(world: PhysicsWorld, power: number): Ball | null {
     vy: -speed * (0.985 + Math.random() * 0.03),
     r: BALL_R,
     spin: 0,
+    omega: 0,
     alive: true,
     launched: true,
     stuckTime: 0,
@@ -118,6 +123,7 @@ export function spawnBall(world: PhysicsWorld, power: number): Ball | null {
     stuckY: LAUNCH.y,
     passedThru: false,
   };
+  if(world.sakura)launchSakura(ball);
   world.balls.push(ball);
   world.fireCooldown = FIRE_INTERVAL;
   world.lastLaunchLane = classifyPower(p);
@@ -437,6 +443,7 @@ export function stepWorld(world: PhysicsWorld, dt: number): void {
   world.hits = [];
   world.time += dt;
   world.fireCooldown = Math.max(0, world.fireCooldown - dt);
+  if(world.sakura)return stepSakura(world,dt);
 
   for (const mill of world.windmills) {
     mill.angle += mill.speed * dt;

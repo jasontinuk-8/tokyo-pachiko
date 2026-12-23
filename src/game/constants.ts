@@ -3,9 +3,9 @@ export const PLAY_H = 720;
 
 export const TRAY_W = 400;
 export const TRAY_H = 128;
-export const TRAY_BALL_R = 6.35;
+export const TRAY_BALL_R = 4.17;
 export const TRAY_RENDER_CAP = 96;
-export const TRAY_GRAVITY = 1330;
+export const TRAY_GRAVITY = 1660;
 
 export const BALL_R = 5.05;
 export const PIN_R = 2.35;

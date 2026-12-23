@@ -17,6 +17,7 @@ export interface Ball {
   vy: number;
   r: number;
   spin: number;
+  omega: number;
   alive: boolean;
   launched: boolean;
   stuckTime: number;
@@ -82,6 +83,9 @@ export interface HitEvent {
 export interface TrayBall {
   z: number;
   vz: number;
+  wx: number;
+  wy: number;
+  wz: number;
   id: number;
   x: number;
   y: number;

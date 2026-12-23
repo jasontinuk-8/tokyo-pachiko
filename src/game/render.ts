@@ -88,9 +88,11 @@ let pinSprite: HTMLCanvasElement | undefined;
 export function metalBall(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, spin: number): void {
   ballSprite ??= steel();
   ctx.drawImage(ballSprite,x-r*1.5,y-r*1.5,r*3,r*3);
-  ctx.fillStyle="#ffffffd9";
+  ctx.strokeStyle="#d7f5ffa8";ctx.lineWidth=.09*r;
+  ctx.beginPath();ctx.arc(x,y,r*.82,spin+.09,spin+.59);ctx.stroke();
+  ctx.fillStyle="#ffffffdf";
   ctx.beginPath();
-  ctx.arc(x+r*.77*Math.cos(spin),y+r*.77*Math.sin(spin),r*.082,0,Math.PI*2);ctx.fill();
+  ctx.arc(x+r*.77*Math.cos(spin),y+r*.77*Math.sin(spin),r*.097,0,Math.PI*2);ctx.fill();
 }
 
 export function brassPin(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {

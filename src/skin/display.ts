@@ -1,9 +1,10 @@
 import type { PhysicsWorld } from "../game/physics";
-import { FEVER_HITS_PER_ROUND, PIN_R } from "../game/constants";
+import { FEVER_HITS_PER_ROUND } from "../game/constants";
+import { PLATE_H, PLATE_W, enabled, type Inlet } from "../game/sakura";
 import { nail, sparkBurst, drawTrail, fieldBall, type Spark } from "./metal";
 import { readout, reels } from "./reels";
 import type { GameEvent, GameSnapshot } from "../game/state";
-import type { Ball } from "../game/types";
+import type { Vec2 } from "../game/types";
 
 // Both backplates use the registration of the original 256 × 223 cabinet.
 export const WIDTH = 256;
@@ -18,140 +19,72 @@ function label(ctx:Context, text:string, x:number, y:number, size:number, max:nu
   ctx.fillText(text,x,y,max);
 }
 
-function lerp(a:number,b:number,f:number) {
-  return a+(b-a)*Math.max(0,Math.min(1,f));
-}
-// Map the tall physical machine into the illustrated glass. The edges curve in
-// at the cap and drain. Keep the two side lanes clear of the live reel window.
-export function projectedPosition(ball: Pick<Ball, "x"|"y"|"skyRouted"|"power">, open:boolean){
-  const {x,y}=ball;
-  const right=x>=200;
-  const off=Math.abs(x-200)/190;
-  const side=right?1:-1;
-  const center=100;
-  if(y<86 && (!ball.skyRouted || (ball.power>=.74 && y<48))){
-    const t=Math.min(1,Math.max(0,(x-37)/343));
-    const a=Math.PI*(1.21+.58*t);
-    const radius=78-Math.max(0,y-26)*.07;
-    const u=x<48 ? (86-y)/59 : 1;
-    return {x:lerp(26,center+radius*Math.cos(a),u),y:lerp(57,101+radius*Math.sin(a),u)};
-  }
-  let py = y<86?lerp(34,57,(y-26)/60)
-    : y<266?lerp(57,114,(y-86)/180)
-    : y<322?lerp(114,129,(y-266)/56)
-    : y<540?lerp(129,155,(y-322)/218)
-    : lerp(155,187,(y-540)/158);
-  // Open up the side pin grids and lower rows while retaining the register
-  // of the live LCD, chucker and payout opening on the supplied artwork.
-  if(y>=86) {
-    const sideY=y<266?lerp(57,96,(y-86)/180)
-      :y<430?lerp(96,129,(y-266)/164)
-      :y<540?lerp(129,154,(y-430)/110)
-      :lerp(154,187,(y-540)/158);
-    const centreY=y<322?py:y<430?lerp(129,136,(y-322)/108)
-      :y<540?lerp(136,155,(y-430)/110):py;
-    py=lerp(centreY,sideY,(Math.abs(x-200)-35)/62);
-  }
-  const width=Math.sqrt(Math.max(.18,1-Math.pow((py-102)/92,2)))*78;
-  let px=center+side*width*off;
-  if(!ball.skyRouted && x<43){
-    px=center-width+1;
-    if(y>470) px-=lerp(0,3,(y-470)/210);
-  }
-  // The open bonus chute leads from the right lane to the illuminated gate.
-  if(right && open && y>450 && x>280){
-    const t=Math.min(1,(y-450)/96);
-    px=lerp(px,100+(x-333)*.29,t*t);
-    py=lerp(py,159,t);
-  }
-  return {x:px,y:py};
+const sx=WIDTH/PLATE_W,sy=HEIGHT/PLATE_H;
+export function projectedPosition(p:Vec2){
+  return {x:p.x*sx,y:p.y*sy};
 }
 
-function pinCentre(x:number,y:number){
-  return projectedPosition({x,y,skyRouted:true,power:.4},false);
-}
-
-// Pixel locations sampled from the supplied high resolution panel. Using the
-// same register for both skins keeps the gold studs off the glass and lamps.
-const artwork: { x:number; y:number }[] = [];
-function stud(x:number,y:number) { artwork.push({ x:x*WIDTH/1344, y:y*HEIGHT/1170 }); }
-function row(y:number,...xs:number[]) { for(const x of xs) stud(x,y); }
-function run(x:number,y:number,dx:number,dy:number,n:number){
-  for(let i=0;i<n;i++) stud(x+i*dx,y+i*dy);
-}
-row(207,526,563,598);row(219,319,452,730);row(226,526);
-run(264,197,-9,10,3);run(264,218,5.8,11,5);
-run(427,218,-8.2,10.6,5);run(636,241,-7,10,2);run(657,240,0,11,3);
-run(779,228,-6.3,10.8,4);
-row(261,240,343,709,809);row(256,541);row(294,230,821);
-row(300,373,415,637,678);row(342,685);
-run(201,334,-2,17,2);run(230,332,10.5,10.5,4);run(222,383,41,0,2);
-run(301,366,0,17,2);row(366,332,717,751);row(384,752,788,831);
-run(823,333,-10.6,10.5,4);row(353,852);
-row(415,199,282,315,735,766,851);row(405,348,704);
-row(424,348,704);row(461,350,701);
-run(240,414,-4.3,11.6,5);run(808,414,5,11.5,5);
-run(278,466,10,10.6,5);run(769,467,-9.8,10.2,5);
-run(242,502,7.8,10.7,5);run(822,492,-8.6,10.7,6);
-row(590,384,667);row(623,413,508,539,634);
-row(629,190,222,252,295,422,446,467,581,604,623,750,798,831,861);
-row(640,502,545);row(646,220,831);
-run(307,605,10.7,10.2,8);run(742,606,-10.3,10.1,8);
-row(677,205,236,267,300,330,718,751,784,813,848);
-row(699,421,631);run(301,695,-4.4,11,6);run(327,696,5.1,10.6,6);
-run(750,696,4.6,10.7,6);run(722,707,-5.5,10.8,5);
-run(378,718,10.8,5.3,4);run(673,718,-10.5,5.2,4);
-row(749,457,595);row(762,315,735);row(782,421,504,546,630);
-row(795,299,330,420,462,504,546,587,629,720,751);
-
-// Invert the same screen projection used for moving balls. Only studs within
-// the playable lanes can be struck. Crown trim beyond the launch guide is
-// decorative. The central posts leave clearance for the two chucker walls.
-export function retroPins(): PhysicsWorld["pins"] {
-  const pins: PhysicsWorld["pins"]=[];
-  for(const p of artwork) {
-    if(p.y<57 || p.y>153)continue;
-    const span=Math.sqrt(Math.max(.18,1-((p.y-102)/92)**2))*78;
-    const x=200+(p.x-100)*190/span;
-    let low=86,high=550;
-    for(let i=0;i<15;i++){
-      const middle=(low+high)/2;
-      if(pinCentre(x,middle).y<p.y)low=middle;else high=middle;
-    }
-    const y=(low+high)/2;
-    if(x<52||x>374 || y<95 || (x>107&&x<293&&y<266))continue;
-    if(Math.hypot(x-200,y-322)<22 || Math.hypot(x-338,y-214)<15 || Math.hypot(x-332,y-392)<18)continue;
-    // Flush studs along the feed rails and behind the crown cannot
-    // intrude into the enclosed guide. Leave its two exit posts exposed.
-    if(x>100 && x<285 && y>175 && y<311 && !(x>185 && y>294))continue;
-    if(x>352 && y<155)continue;
-    if(pins.some(p=>Math.hypot(x-p.x,y-p.y)<8))continue;
-    // Set the exit posts just below the tips of the sloping rails. A stud
-    // above a tip forms a notch which can trap the same ball repeatedly.
-    const post=Math.abs(x-200)<15 && y>294 && y<300;
-    pins.push({x,y:post?302.5:y,r:PIN_R});
-  }
-  pins.push({...deflector});
-  return pins;
-}
-
-const deflector={x:369,y:170,r:PIN_R};
-export function drawPins(c:Context,hd:boolean) {
+export function drawPins(c:Context,w:PhysicsWorld) {
   c.clearRect(0,0,WIDTH,HEIGHT);
-  if(hd) {
-    // Render each live collider at its true projected position. The
-    // uninterrupted mural behind the crown keeps faces and lamps clear.
-    const positions=retroPins().map(p=>pinCentre(p.x,p.y));
-    positions.sort((a,b)=>b.y-a.y);
-    for(const p of positions){
-      const close=positions.some(q=>q!==p && (p.x-q.x)**2+(p.y-q.y)**2<10.9);
-      nail(c,p.x,p.y,close?1.30:1.62);
-    }
-  }else{
-    for(const p of artwork)nail(c,p.x,p.y,1.31);
-    const guide=pinCentre(deflector.x,deflector.y);
-    nail(c,guide.x,guide.y,1.31);
+  if(!w.sakura)return;
+  c.save();c.scale(sx,sy);
+  const sorted=w.pins.slice().sort((a,b)=>b.y-a.y);
+  for(const p of sorted)nail(c,p.x,p.y,p.r);
+  c.restore();
+}
+
+function mouth(c:Context,m:Inlet,active:boolean){
+  const {x,lip,half,bottom}=m;
+  const glass=c.createLinearGradient(0,lip,0,bottom);
+  glass.addColorStop(0,"#040412");glass.addColorStop(.56,active?"#082843":"#290517");
+  glass.addColorStop(1,active?"#08a29f":"#c10b21");
+  c.fillStyle=glass;c.beginPath();c.roundRect(x-half,lip-1,half*2,bottom-lip+3,5);c.fill();
+  c.fillStyle=active?"#c5ffff":"#ffdf97";
+  for(let i=-1;i<=1;i++){
+    const u=x+i*10;
+    c.beginPath();c.moveTo(u-3,lip+8);c.lineTo(u+3,lip+8);c.lineTo(u,lip+13);c.fill();
   }
+}
+
+function mechanics(c:Context,w:PhysicsWorld,img:HTMLImageElement,t:number){
+  const board=w.sakura;if(!board)return;
+  c.save();c.scale(sx,sy);
+  // The enamel hubs rotate in response to tangential contact impulses.
+  if(img.complete&&img.naturalWidth&&t>0){
+    const kx=img.naturalWidth/PLATE_W,ky=img.naturalHeight/PLATE_H;
+    for(const wheel of w.windmills){
+      if(!wheel.angle)continue;
+      const {x,y}=wheel,r=wheel.bladeR*.60;
+      c.save();c.translate(x,y);c.rotate(wheel.angle);
+      c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.clip();
+      c.drawImage(img,(x-r)*kx,(y-r)*ky,2*r*kx,2*r*ky,-r,-r,2*r,2*r);
+      c.restore();
+    }
+  }
+  for(const m of board.mouths){
+    if(m.kind==="attacker"&&!w.attackerOpen)continue;
+    if(m.kind==="tulip"&&(!w.tulipOpen||w.attackerOpen))continue;
+    mouth(c,m,m.kind==="attacker"||m.kind==="tulip");
+  }
+  c.lineCap="round";c.lineJoin="round";
+  const metal=c.createLinearGradient(0,680,0,856);
+  ["#ffe18a","#e1911c","#fffad8","#863c09","#ffeea4","#b26314","#fff9bd"].forEach((v,i)=>metal.addColorStop(i/6,v));
+  for(const [width,color] of [[10,"#480f0a"],[8,metal],[2,"#fff6c5"]] as const) {
+    c.beginPath();
+    for(const f of board.fixtures){
+      if((f.kind!=="jaw"&&f.kind!=="lid"&&f.kind!=="trim")||!enabled(f,w))continue;
+      c.moveTo(f.x,f.y);c.lineTo(f.x+f.dx,f.y+f.dy);
+    }
+    c.lineWidth=width;c.strokeStyle=color;c.stroke();
+  }
+  // Optical through sensor (no physical crossbar).
+  const gate=board.thru;
+  c.fillStyle=w.tulipOpen?"#90ffff":"#42ddff87";
+  for(const sign of [-1,1]){
+    const x=gate.x+sign*12;
+    c.beginPath();c.moveTo(x+sign*5,gate.y-4);c.lineTo(x,gate.y);c.lineTo(x+sign*5,gate.y+4);c.fill();
+  }
+  c.restore();
 }
 
 const impacts=new WeakMap<PhysicsWorld,Spark[]>();
@@ -159,11 +92,11 @@ function pinLight(c:Context,world:PhysicsWorld,events:GameEvent[]) {
   const duration=.205;
   const flashes=(impacts.get(world)??[]).filter(f=>world.time-f.start<duration);
   for(const hit of events) {
-    if(hit.type!=="pin"||!hit.stud||hit.speed<54)continue;
-    const p=pinCentre(hit.x,hit.y);
+    if((hit.type!=="pin"&&hit.type!=="windmill"&&hit.type!=="ball")||hit.speed<82)continue;
+    const p=projectedPosition(hit);
     if(flashes.some(f=>world.time-f.start<.15&&f.x===p.x&&f.y===p.y)) continue;
     if(flashes.length===12)flashes.shift();
-    flashes.push({...p,start:world.time,energy:Math.min(1,hit.speed/280)});
+    flashes.push({...p,start:world.time,energy:Math.min(1,hit.speed/570)});
   }
   impacts.set(world,flashes);
   c.save();c.globalCompositeOperation="lighter";
@@ -206,7 +139,7 @@ function jackpot(c:Context,time:number) {
 }
 
 export function drawLive(c:Context,world:PhysicsWorld,s:GameSnapshot,t:number,elapsed:number,
-                         events:GameEvent[],message:string,hd:boolean,played:boolean) {
+                         events:GameEvent[],message:string,hd:boolean,played:boolean,img:HTMLImageElement) {
   c.clearRect(0,0,WIDTH,HEIGHT);
   const hot=s.yakumonoOpen||s.mode==="reach"||s.mode==="rush";
   const moving=s.autoFire||s.firing;
@@ -242,20 +175,14 @@ export function drawLive(c:Context,world:PhysicsWorld,s:GameSnapshot,t:number,el
     c.fillStyle=gold;c.beginPath();c.roundRect(76,153,48,13,3);c.fill();
     label(c,"大当たり",100,159.5,9.8,42,"#9c001b");
   }
+  mechanics(c,world,img,t);
   if(s.attackerOpen){
-    c.fillStyle="#3e0412";c.fillRect(79,157,42,7.7);
-    c.strokeStyle="#ffdf4f";c.lineWidth=.8;c.strokeRect(78.6,156.6,42.8,8.5);
-    label(c,"OPEN  "+s.feverHits+"/"+FEVER_HITS_PER_ROUND,100,161,6.5,40,"#ffe87e");
-  }
-  if(s.tulipOpen&&!s.attackerOpen){
-    c.strokeStyle="#94ffc0";c.lineWidth=.9;
-    c.beginPath();c.arc(152,137,5,0,Math.PI*2);c.stroke();
-  }
-  if(s.mode==="rush"){
+    label(c,"OPEN  "+s.feverHits+"/"+FEVER_HITS_PER_ROUND,100,160.8,5.2,39,"#ffea8e");
+  }else if(s.mode==="rush"){
     c.fillStyle="#081830";c.fillRect(79,157,42,7.7);
     label(c,s.lcdSub,100,161,5.5,40,"#aeffd5");
   }
-  const balls=world.balls.map(b=>({b,p:projectedPosition(b,s.attackerOpen),r:b.r*.705}));
+  const balls=world.balls.map(b=>({b,p:projectedPosition(b),r:b.r*sx}));
   if(t>0) {
     for(const {b,p,r} of balls)drawTrail(c,b,p,world.time,r);
   }

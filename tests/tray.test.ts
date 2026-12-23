@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mulberry32 } from "../src/game/rng";
-import { RENT_BALLS, TRAY_RENDER_CAP } from "../src/game/constants";
+import { RENT_BALLS, TRAY_RENDER_CAP, TRAY_BALL_R } from "../src/game/constants";
 import { DEPTH, FLOOR, LOWER, MOUTH, UPPER, TrayWorld } from "../src/game/tray";
 
 function settle(tray: TrayWorld, seconds: number): void {
@@ -83,6 +83,35 @@ describe("dual tray conservation and cadence", () => {
 });
 
 describe("three-dimensional payout chambers", () => {
+  it("turns a sliding sphere into a rolling one before sleeping",()=>{
+    const tray=new TrayWorld();
+    tray.pour(1);tray.step(.04);
+    const b=tray.balls[0];
+    Object.assign(b,{x:100,y:FLOOR-b.r,z:DEPTH/2,vx:100,vy:0,vz:0,wx:0,wy:0,wz:0});
+    tray.step(.1);
+    expect(b.vx).toBeGreaterThan(25);
+    expect(b.vx).toBeLessThan(100);
+    expect(b.wz*b.r).toBeCloseTo(b.vx,1);
+    const before=b.x;
+    settle(tray,.25);
+    expect(b.x).toBeGreaterThan(before+2);
+    settle(tray,3);
+    expect(b.vx).toBe(0);
+    expect(b.wz).toBe(0);
+  });
+  it("keeps the same apparent size in stacked and wide trays without changing stock",()=>{
+    const tray=new TrayWorld();
+    tray.fitDrawer(true);tray.pour(125);settle(tray,4);
+    expect(tray.lowerBalls.length).toBeGreaterThan(0);
+    for(const b of [...tray.balls,...tray.lowerBalls])expect(b.r/227.5).toBeCloseTo(TRAY_BALL_R/400,7);
+    tray.fitDrawer(false);settle(tray,2);
+    expect(tray.total).toBe(125);
+    for(const b of [...tray.balls,...tray.lowerBalls]){
+      expect(b.r).toBe(TRAY_BALL_R);
+      expect(b.y).toBeLessThanOrEqual(FLOOR-b.r);
+      expect(b.z).toBeGreaterThanOrEqual(b.r);
+    }
+  });
   it("leaves the upper pile completely still during a new lower-tray pour", () => {
     const random=vi.spyOn(Math,"random").mockImplementation(mulberry32(71));
     try {

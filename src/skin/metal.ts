@@ -23,7 +23,7 @@ function lathe() {
     [.54,-.46],[.83,-.4],[.99,-.28],[1.02,-.06],[.92,.05],
     [.8,.10],[.75,.035],[.68,.12],[.51,.22],[.24,.28],[0,.30]
   ];
-  const sin=.44,cos=Math.sqrt(1-sin*sin);
+  const sin=.16,cos=Math.sqrt(1-sin*sin);
   for(let i=1;i<profile.length;i++){
     const [radius,base]=profile[i-1],dr=profile[i][0]-radius,dz=profile[i][1]-base;
     const len=Math.hypot(dr,dz),steps=Math.ceil(len*100);
@@ -62,7 +62,7 @@ function lathe() {
 
 export function nail(c:Ctx,x:number,y:number,r:number) {
   stud??=lathe();
-  const k=r/36;
+  const k=r/37;
   c.drawImage(stud,x-56*k,y-48*k,144*k,166*k);
 }
 
@@ -97,13 +97,13 @@ export function fieldBall(c:Ctx,b:Ball,p:Vec2,r:number) {
   const shadow=c.createRadialGradient(.22,.51,.55,.22,.51,1.54);
   shadow.addColorStop(0,"#01000cfd");shadow.addColorStop(.5,"#010510c9");shadow.addColorStop(1,"#01041100");
   c.fillStyle=shadow;c.fillRect(-1.5,-1.3,3.4,3.5);
-  c.beginPath();c.arc(0,0,1.085,0,TAU);
-  c.lineWidth=.25;c.strokeStyle="#061322";c.stroke();
+  c.beginPath();c.arc(0,0,.955,0,TAU);
+  c.lineWidth=.09;c.strokeStyle="#061322";c.stroke();
   const rim=c.createLinearGradient(0,-1,0,1);
   rim.addColorStop(0,"#fff");rim.addColorStop(.52,"#72daff");rim.addColorStop(1,"#e8fdff");
   c.fillStyle=rim;c.fill();
-  metalBall(c,0,0,1,b.spin);
-  const shift=Math.sin(x*.092+y*.042)*.2;
+  metalBall(c,0,0,.921,b.spin);
+  const shift=Math.sin(x*.092+y*.042)*.17+.07*Math.sin(b.spin);
   const soft=c.createRadialGradient(-.25+shift,-.45,.04,0,-.26,.82);
   soft.addColorStop(0,"#fffffffb");soft.addColorStop(.41,"#d2f9ff7d");soft.addColorStop(1,"#8ecaff00");
   c.fillStyle=soft;c.beginPath();c.arc(0,0,.97,0,TAU);c.fill();
@@ -117,9 +117,9 @@ export function fieldBall(c:Ctx,b:Ball,p:Vec2,r:number) {
 
 export type Spark = {x:number;y:number;start:number;energy:number};
 export function sparkBurst(c:Ctx,f:Spark,age:number){
-  const radius=3.5+f.energy*4;
+  const radius=2.6+f.energy*3.1;
   const intensity=(1-age)**1.5;
-  c.globalAlpha=intensity*.52;
+  c.globalAlpha=intensity*.4;
   const light=c.createRadialGradient(f.x,f.y,0,f.x,f.y,radius);
   light.addColorStop(0,"#ffffdf");light.addColorStop(.28,"#ffc429d0");light.addColorStop(1,"#ff560000");
   c.fillStyle=light;c.fillRect(f.x-radius,f.y-radius,2*radius,2*radius);
