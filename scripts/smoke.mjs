@@ -8,7 +8,7 @@ try {
   for(const [name,width,height] of [["desktop",1280,720],["wide",1920,1080],["iphone",390,844],["compact",320,568],["landscape",844,390]]){
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:name==="iphone"||name==="compact"||name==="landscape"});
     const errors=[];page.on("pageerror",e=>errors.push(String(e)));
-    await page.goto(pathToFileURL(resolve("tokyo-neon.html")).href+"?playtest=1");
+    await page.goto(pathToFileURL(resolve("tokyo-neon.html")).href+"?playtest=1&skin=matsuri");
     const layout=await page.evaluate(()=>{
       const selectors=["#cabinet","#playfield","#tray","#rentBtn","#fireBtn","#pushBtn","#handle","#autoBtn","#powerSlider","#leftBtn","#rightBtn"];
       return selectors.map(sel=>{const r=document.querySelector(sel).getBoundingClientRect();return {sel,w:Math.round(r.width),h:Math.round(r.height),fits:r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1};});

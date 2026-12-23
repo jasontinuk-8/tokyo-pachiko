@@ -1,4 +1,5 @@
 import "./style.css";
+import { attachCabinet } from "./skin/cabinet";
 import { PLAY_H, PLAY_W, TRAY_H, TRAY_W } from "./game/constants";
 import { ParlourAudio } from "./game/audio";
 import { drawPlayfield } from "./game/render";
@@ -139,6 +140,8 @@ async function unlockAudio(): Promise<void> {
   audio.setMuted(game.muted);
 }
 
+const skin = attachCabinet(app, game, unlockAudio, () => audio.setMuted(game.muted), resizeCanvas);
+
 function setPower(power: number): void {
   game.setPower(power);
   syncHud();
@@ -226,6 +229,7 @@ pushBtn.addEventListener("click", async () => {
 });
 
 window.addEventListener("keydown", (ev) => {
+  if (skin.active()) return;
   if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLButtonElement) return;
   if (ev.repeat && ev.code !== "Space") return;
   void unlockAudio();
@@ -256,15 +260,20 @@ let lastHud = 0;
 let accumulator = 0;
 const STEP = 1/60;
 function frame(now: number): void {
+  if (skin.paused()) { last=now; requestAnimationFrame(frame); return; }
   accumulator += Math.min(0.067, Math.max(0,(now-last)/1000));
   last=now;
   while(accumulator + 1e-8 >= STEP){game.tick(STEP);accumulator-=STEP;}
-  audio.handle(game.drainEvents());
+  const events=game.drainEvents();
+  audio.handle(events);
   const snap = game.snapshot();
   const visualTime = reducedMotion.matches ? 0 : now / 1000;
-  drawPlayfield(ctx, game.world, snap, visualTime);
-  drawTray(trayCtx, game.tray, snap, visualTime);
-  if (now-lastHud > 90) {syncHud(snap);lastHud=now;}
+  skin.draw(snap,events,visualTime);
+  if (!skin.active()) {
+    drawPlayfield(ctx, game.world, snap, visualTime);
+    drawTray(trayCtx, game.tray, snap, visualTime);
+    if (now-lastHud > 90) {syncHud(snap);lastHud=now;}
+  }
   requestAnimationFrame(frame);
 }
 

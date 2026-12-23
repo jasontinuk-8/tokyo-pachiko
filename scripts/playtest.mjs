@@ -12,7 +12,7 @@ async function runViewport(browser, name, viewport) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 2 });
   const errors = [];
   page.on("pageerror", (err) => errors.push(String(err)));
-  await page.goto("http://127.0.0.1:4173/?playtest=1", { waitUntil: "networkidle" });
+  await page.goto("http://127.0.0.1:4173/?playtest=1&skin=matsuri", { waitUntil: "networkidle" });
   await page.waitForTimeout(350);
 
   const overflow = await page.evaluate(() => ({
