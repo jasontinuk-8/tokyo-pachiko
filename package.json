@@ -1,0 +1,22 @@
+{
+  "name": "tokyo-pachinko",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Tokyo parlour-style Japanese pachinko web game",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build:pages": "npm run build && node scripts/build-pages.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
