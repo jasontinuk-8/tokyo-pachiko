@@ -41,12 +41,13 @@ export type GameMode =
 
 export type GameEvent =
   | { type: "launch" }
-  | { type: "pin"; speed: number }
+  | { type: "pin"; speed: number; x:number; y:number; stud:boolean }
   | { type: "heso" }
   | { type: "side" }
   | { type: "thru" }
   | { type: "tulip" }
   | { type: "spinStart" }
+  | { type: "reelStop"; index: number }
   | { type: "spinEnd" }
   | { type: "reach" }
   | { type: "superReach" }
@@ -64,6 +65,7 @@ export interface ReelState {
   values: [number, number, number];
   offsets: [number, number, number];
   spinning: [boolean, boolean, boolean];
+  stoppedAt: [number, number, number];
 }
 
 export interface GameSnapshot {
@@ -143,7 +145,8 @@ export class PachinkoGame {
   reachCountdown = 0;
   reels: ReelState = {
     values: [7, 3, 1],
-    offsets: [0, 0, 0],
+    offsets: [6, 2, 0],
+    stoppedAt: [-1, -1, -1],
     spinning: [false, false, false],
   };
 
@@ -151,6 +154,7 @@ export class PachinkoGame {
   private jackpotRateOverride?: number;
   private kakuhenRate: number;
   private spinTime = 0;
+  private reelStart = [6, 2, 0];
   private spinDuration = 2.1;
   private result: [number, number, number] = [1, 2, 3];
   private pendingJackpot = false;
@@ -200,6 +204,7 @@ export class PachinkoGame {
         values: [...this.reels.values] as [number, number, number],
         offsets: [...this.reels.offsets] as [number, number, number],
         spinning: [...this.reels.spinning] as [boolean, boolean, boolean],
+        stoppedAt: [...this.reels.stoppedAt] as [number, number, number],
       },
       lcdBanner: this.lcdBanner,
       lcdSub: this.lcdSub,
@@ -302,7 +307,7 @@ export class PachinkoGame {
     }
     for (const hit of this.world.hits) {
       if (hit.kind === "pin" || hit.kind === "windmill") {
-        this.events.push({ type: "pin", speed: hit.speed });
+        this.events.push({ type: "pin", speed: hit.speed, x:hit.x, y:hit.y, stud:hit.kind==="pin" });
       }
     }
     for (const cap of this.world.captures) {
@@ -310,7 +315,6 @@ export class PachinkoGame {
     }
 
     this.updateTulip(dt);
-    this.updateReels(dt);
     this.updateMode(dt);
   }
 
@@ -501,7 +505,9 @@ export class PachinkoGame {
     this.pushReady = false;
     this.cutIn = "";
     this.yakumonoOpen = false;
+    this.reelStart = this.reels.values.map(n => n - 1);
     this.reels.spinning = [true, true, true];
+    this.reels.stoppedAt = [-1, -1, -1];
     this.result = [...draw.result] as [number, number, number];
     this.pendingJackpot = draw.jackpot;
     this.pendingKakuhen = draw.kakuhen;
@@ -515,34 +521,45 @@ export class PachinkoGame {
     else this.spinDuration = 2.15;
   }
 
-  private updateReels(dt: number): void {
+  // Integrate a trapezoidal speed curve over whole symbol pitches. The
+  // result is still drawn just once. Every drum coasts to that exact stop.
+  private updateReels(): void {
     for (let i = 0; i < 3; i++) {
-      if (this.reels.spinning[i]) {
-        this.reels.offsets[i] = (this.reels.offsets[i]! + dt * (9 + i * 1.6)) % 9;
-        this.reels.values[i] = (Math.floor(this.reels.offsets[i]!) % 9) + 1;
+      if (!this.reels.spinning[i]) continue;
+      const stop = i === 0 ? 1.04 : i === 1 ? 1.56 : this.spinDuration - .28;
+      const ramp = .14;
+      const brake = i === 2 && this.result[0] === this.result[1] ? 1.25 : .44;
+      const start = this.reelStart[i];
+      const end = this.result[i] - 1;
+      const t = this.spinTime;
+      if (t >= stop) {
+        this.reels.offsets[i] = end;
+        this.reels.values[i] = end + 1;
+        this.reels.spinning[i] = false;
+        this.reels.stoppedAt[i] = this.world.time;
+        this.events.push({type:"reelStop", index:i});
+        continue;
       }
+      const distance = stop - (ramp + brake) / 2;
+      const turns = Math.max(1, Math.round((distance * (10 + i * .6) + start - end) / 9));
+      const area = t < ramp ? t*t/(2*ramp) : t < stop-brake ? t-ramp/2
+        : distance - (stop-t)**2/(2*brake);
+      const offset = (start + (turns*9 + end - start) * area/distance) % 9;
+      this.reels.offsets[i] = offset;
+      this.reels.values[i] = Math.floor(offset) + 1;
     }
   }
 
   private updateMode(dt: number): void {
     if (this.mode === "spin" || this.mode === "reach" || this.mode === "superReach") {
       this.spinTime += dt;
-      if (!this.reachArmed && this.spinTime > 1.15) {
-        this.reels.spinning[0] = false;
-        this.reels.values[0] = this.result[0];
-        this.reels.offsets[0] = this.result[0] - 1;
-      }
-      if (!this.reachArmed && this.spinTime > 1.7) {
-        this.reels.spinning[1] = false;
-        this.reels.values[1] = this.result[1];
-        this.reels.offsets[1] = this.result[1] - 1;
-        if (this.result[0] === this.result[1]) {
-          this.reachArmed = true;
-          this.mode = "reach";
-          this.lcdBanner = "リーチ! / 聽牌!";
-          this.lcdSub = "もう一息… 第三輪";
-          this.events.push({ type: "reach" });
-        }
+      this.updateReels();
+      if (!this.reachArmed && !this.reels.spinning[1] && this.result[0] === this.result[1]) {
+        this.reachArmed = true;
+        this.mode = "reach";
+        this.lcdBanner = "リーチ! / 聽牌!";
+        this.lcdSub = "もう一息… 第三輪";
+        this.events.push({ type: "reach" });
       }
       if (this.reachArmed && this.pendingSuper && this.mode === "reach" && this.spinTime > 2.6) {
         this.mode = "superReach";
@@ -559,6 +576,7 @@ export class PachinkoGame {
         this.reachCountdown = Math.max(0, this.spinDuration - this.spinTime);
         if (this.pushReady) {
           this.pushWait -= dt;
+          this.reachCountdown = Math.max(0, this.pushWait);
           if (this.pushWait <= 0) this.pressPush();
         }
       }

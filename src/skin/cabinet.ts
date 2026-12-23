@@ -75,7 +75,7 @@ export function attachCabinet(
   tray.scale(3,3);
   let quality:Quality=query.get("skin")==="hd"?"hd":"original";
   let retro=query.get("skin")!=="matsuri";
-  let played=false, hasSpun=false, startedAt=0, message="", messageEnd=0;
+  let played=false, idlePainted=false, startedAt=0, message="", messageEnd=0;
   let lastHud=-Infinity, dialPointer:number|null=null;
   let dialY=0, dialPower=0;
 
@@ -86,8 +86,8 @@ export function attachCabinet(
   function messageFor(value:string,seconds=1.25){
     message=value;messageEnd=game.world.time+seconds;
   }
-  // The opening view always uses the supplied pixels. Only fetch the larger
-  // reconstruction on request. The offline build already contains its data.
+  // Decode the requested plate before switching the physical overlays.
+  // The offline build already contains both plates.
   let hdData=document.getElementById("hd-panel")?.textContent?.trim();
   async function qualitySelect(q:Quality){
     quality=q;
@@ -106,24 +106,31 @@ export function attachCabinet(
       }
     }
     if(q!==quality)return;
-    img.dataset.quality=q;
-    img.src="data:image/webp;base64,"+(q==="original"?original.trim():hdData);
+    const src="data:image/webp;base64,"+(q==="original"?original.trim():hdData);
+    const ready=new Image();ready.src=src;
+    try { await ready.decode(); } catch {
+      if(q==="hd"&&quality===q){hdData=undefined;void qualitySelect("original");text("#hdSkin","重試高清");}
+      return;
+    }
+    if(q!==quality)return;
+    img.src=src;img.dataset.quality=q;
+    fit();
   }
   img.addEventListener("error",()=>{if(quality==="hd"){hdData=undefined;void qualitySelect("original");text("#hdSkin","重試高清");}});
-  const initial=quality;
-  void qualitySelect("original");
-  if(initial==="hd")void qualitySelect("hd");
+  void qualitySelect(quality);
 
   function fit(){
     if(!retro)return;
-    const dpr=Math.min(devicePixelRatio||1,3);
     const size=stage.getBoundingClientRect();
+    // Supersample fine digits and bevels on small, low-density screens.
+    const dpr=Math.min(3,Math.max(devicePixelRatio||1,Math.min(2,850/size.width)));
     const w=Math.max(1,Math.round(size.width*dpr)),h=Math.max(1,Math.round(size.height*dpr));
     if(live.width!==w||live.height!==h){live.width=w;live.height=h;}
     ctx.setTransform(w/WIDTH,0,0,h/HEIGHT,0,0);
     pins.canvas.width=w;pins.canvas.height=h;
     pins.setTransform(w/WIDTH,0,0,h/HEIGHT,0,0);
-    drawPins(pins);
+    drawPins(pins,img.dataset.quality==="hd");
+    idlePainted=false;
     drawTray(tray,game.tray,game.world.time,true);
     zoomRevision=-1;magnify();
   }
@@ -303,19 +310,19 @@ export function attachCabinet(
   window.addEventListener("blur",()=>{dialPointer=null;game.setFiring(false);});
 
   function draw(s:GameSnapshot, events:GameEvent[], time:number){
-    if(events.some(e=>e.type==="spinStart")||s.mode!=="idle")hasSpun=true;
     if(!retro)return;
     drawTray(tray,game.tray,time);magnify();
-    if(!played&&!events.length)return;
-    if(!played)start();
+    if(!played&&!events.length&&idlePainted)return;
+    if(!played&&events.length)start();
+    idlePainted=true;
     for(const e of events){
       if(e.type==="pushReady"&&inspection.open)inspection.close();
       if(e.type==="feverHit")messageFor("+15",.65);
       if(e.type==="launch"&&s.balls===0){game.autoFire=false;messageFor("BALL ↓",2);}
     }
     if(game.world.time-lastHud>.08){sync();lastHud=game.world.time;}
-    const elapsed=game.world.time-startedAt;
-    drawLive(ctx,game.world,s,time,elapsed,hasSpun,game.world.time<messageEnd?message:"");
+    const elapsed=played?game.world.time-startedAt:0;
+    drawLive(ctx,game.world,s,time,elapsed,events,game.world.time<messageEnd?message:"",img.dataset.quality==="hd",played);
   }
   return {active:()=>retro, paused:()=>dialog.open,draw};
 }

@@ -1,41 +1,15 @@
 import type { PhysicsWorld } from "../game/physics";
 import { FEVER_HITS_PER_ROUND, PIN_R } from "../game/constants";
-import { brassPin, metalBall } from "../game/render";
-import type { GameSnapshot } from "../game/state";
-import type { Ball, ReserveColor } from "../game/types";
+import { nail, sparkBurst, drawTrail, fieldBall, type Spark } from "./metal";
+import { readout, reels } from "./reels";
+import type { GameEvent, GameSnapshot } from "../game/state";
+import type { Ball } from "../game/types";
 
-// The supplied cabinet image is one indivisible backplate. Only live machine
-// information is painted above it. Physics remains in Tokyo Pachiko's world.
+// Both backplates use the registration of the original 256 × 223 cabinet.
 export const WIDTH = 256;
 export const HEIGHT = 223;
 
-const colors: Record<ReserveColor,string> = {
-  white:"#f7f6ff", blue:"#479dff", green:"#44ff9f",
-  red:"#ff325a", gold:"#ffcd38", rainbow:"#e778fc",
-};
-
-const digits = [
-  "111101101101111", "010110010010111", "111001111100111",
-  "111001111001111", "101101111001001", "111100111001111",
-  "111100111101111", "111001010010010", "111101111101111",
-  "111101111001111"
-];
 type Context = CanvasRenderingContext2D;
-function number(ctx: Context, value: number, count:number, x:number, y:number, w:number, h:number, color:string, led=false) {
-  const s = String(Math.max(0,Math.floor(value))).padStart(count,"0").slice(-count);
-  const dx=w/(count*4-1),dy=h/5;
-  ctx.fillStyle = color;
-  for(let i=0;i<count;i++){
-    const bitmap=digits[Number(s[i])]!;
-    for(let bit=0;bit<15;bit++){
-      if (bitmap[bit] === "0") continue;
-      const px=x+(i*4+(bit%3))*dx,py=y+Math.floor(bit/3)*dy;
-      if(led){
-        ctx.beginPath();ctx.ellipse(px+dx*.5,py+dy*.5,dx*.43,dy*.36,0,0,2*Math.PI);ctx.fill();
-      }else ctx.fillRect(px,py,dx+.04,dy+.04);
-    }
-  }
-}
 function label(ctx:Context, text:string, x:number, y:number, size:number, max:number, color:string) {
   ctx.font='900 '+size+'px "Noto Sans CJK JP","Hiragino Sans","PingFang TC",Inter,Arial,sans-serif';
   ctx.textAlign="center";
@@ -152,116 +126,122 @@ export function retroPins(): PhysicsWorld["pins"] {
     if(x>100 && x<285 && y>175 && y<311 && !(x>185 && y>294))continue;
     if(x>352 && y<155)continue;
     if(pins.some(p=>Math.hypot(x-p.x,y-p.y)<8))continue;
-    pins.push({x,y,r:PIN_R});
+    // Set the exit posts just below the tips of the sloping rails. A stud
+    // above a tip forms a notch which can trap the same ball repeatedly.
+    const post=Math.abs(x-200)<15 && y>294 && y<300;
+    pins.push({x,y:post?302.5:y,r:PIN_R});
   }
   pins.push({...deflector});
   return pins;
 }
 
 const deflector={x:369,y:170,r:PIN_R};
-export function drawPins(c:Context) {
+export function drawPins(c:Context,hd:boolean) {
   c.clearRect(0,0,WIDTH,HEIGHT);
-  for(const p of artwork) brassPin(c,p.x,p.y,1.27);
-  const guide=pinCentre(deflector.x,deflector.y);
-  brassPin(c,guide.x,guide.y,1.27);
+  if(hd) {
+    // Render each live collider at its true projected position. The
+    // uninterrupted mural behind the crown keeps faces and lamps clear.
+    const positions=retroPins().map(p=>pinCentre(p.x,p.y));
+    positions.sort((a,b)=>b.y-a.y);
+    for(const p of positions){
+      const close=positions.some(q=>q!==p && (p.x-q.x)**2+(p.y-q.y)**2<10.9);
+      nail(c,p.x,p.y,close?1.30:1.62);
+    }
+  }else{
+    for(const p of artwork)nail(c,p.x,p.y,1.31);
+    const guide=pinCentre(deflector.x,deflector.y);
+    nail(c,guide.x,guide.y,1.31);
+  }
 }
 
-type Glint = {x:number;y:number;start:number;energy:number};
-const impacts=new WeakMap<PhysicsWorld,{last:number;flashes:Glint[]}>();
-function pinLight(c:Context,world:PhysicsWorld) {
-  let state=impacts.get(world);
-  if(!state) {state={last:-1,flashes:[]};impacts.set(world,state);}
-  if(world.time!==state.last){
-    state.last=world.time;
-    state.flashes=state.flashes.filter(f=>world.time-f.start<.105);
-    for(const hit of world.hits)if(hit.kind==="pin"&&hit.speed>55&&state.flashes.length<12) {
-      state.flashes.push({...pinCentre(hit.x,hit.y),start:world.time,energy:Math.min(1,hit.speed/270)});
-    }
+const impacts=new WeakMap<PhysicsWorld,Spark[]>();
+function pinLight(c:Context,world:PhysicsWorld,events:GameEvent[]) {
+  const duration=.205;
+  const flashes=(impacts.get(world)??[]).filter(f=>world.time-f.start<duration);
+  for(const hit of events) {
+    if(hit.type!=="pin"||!hit.stud||hit.speed<54)continue;
+    const p=pinCentre(hit.x,hit.y);
+    if(flashes.some(f=>world.time-f.start<.15&&f.x===p.x&&f.y===p.y)) continue;
+    if(flashes.length===12)flashes.shift();
+    flashes.push({...p,start:world.time,energy:Math.min(1,hit.speed/280)});
   }
+  impacts.set(world,flashes);
   c.save();c.globalCompositeOperation="lighter";
-  for(const f of state.flashes){
-    const age=(world.time-f.start)/.105;
-    c.globalAlpha=(1-age)*(.55+.45*f.energy);
-    const r=(3+f.energy*3)*(1-age*.48);
-    const light=c.createRadialGradient(f.x,f.y,0,f.x,f.y,r);
-    light.addColorStop(0,"#ffef95");light.addColorStop(.38,"#ff9e307f");light.addColorStop(1,"#ff740000");
-    c.fillStyle=light;c.fillRect(f.x-r,f.y-r,r*2,r*2);
-    c.fillStyle="#fff5c2";
-    c.fillRect(f.x-r,f.y-.17,r*2,.34);c.fillRect(f.x-.17,f.y-r,.34,r*2);
-  }
+  for(const f of flashes)sparkBurst(c,f,(world.time-f.start)/duration);
   c.restore();
 }
 
-function lamps(c:Context, t:number, hot:boolean){
-  for(const sign of [-1,1]){
-    for(let i=0;i<3;i++){
-      const a=Math.PI*(.316-i*.064);
-      const x=96+sign*91*Math.sin(a), y=98-93*Math.cos(a);
-      const v=.5+.5*Math.cos(t*(hot?7:3.8)-i*1.7);
-      c.globalAlpha=(hot?.92:.48)*v*v;
-      const shine=c.createRadialGradient(x,y,0,x,y,hot?10:6);
-      shine.addColorStop(0,"#ffffe3");shine.addColorStop(.4,"#ff829c");shine.addColorStop(1,"#ff005400");
-      c.fillStyle=shine;c.fillRect(x-10,y-10,20,20);
-    }
+const lenses=[[22,47],[31,33],[46,22],[153,24],[167,37],[174,50]];
+function lamps(c:Context,t:number,hot:boolean,win:boolean) {
+  for(let i=0;i<lenses.length;i++){
+    const [x,y]=lenses[i];
+    const strength=.5+.5*Math.cos(t*(hot?7.5:3.8)-i*1.57);
+    c.globalAlpha=(win?.94:hot?.72:.45)*strength*strength;
+    const glow=c.createRadialGradient(x,y,0,x,y,hot?11:7);
+    glow.addColorStop(0,"#ffffed");glow.addColorStop(.36,win?"#ffc031":"#ff90b2");glow.addColorStop(1,"#ff005400");
+    c.fillStyle=glow;c.fillRect(x-11,y-11,22,22);
   }
   c.globalAlpha=1;
 }
 
-function reels(c:Context, s:GameSnapshot, time:number){
-  c.save();
-  c.beginPath(); c.rect(81,76,39,32); c.clip();
-  const hot=s.mode==="superReach"||s.mode==="jackpot"||s.mode==="fever";
-  c.fillStyle="#25000c";c.fillRect(81,76,39,32);
-  for (let i=0;i<3;i++){
-    const x=81+i*13;
-    c.fillStyle=hot?"#740619":"#470410"; c.fillRect(x+.55,77,11.8,25);
-    c.save();c.beginPath();c.rect(x,77,12.6,24.7);c.clip();
-    const k=s.reels.values[i]!;
-    const move=s.reels.spinning[i]?s.reels.offsets[i]!%1:0;
-    const cy=80-move*24;
-    c.shadowBlur=hot?7:3;
-    c.shadowColor=hot?"#ff9900":"#ff0044";
-    number(c,k,1,x+1.15,cy,10.15,18,hot?"#fff068":"#ff607e",true);
-    if(move>0) number(c,k%9+1,1,x+1.15,cy+24,10.15,18,"#ff607e",true);
-    c.restore();
-  }
-  for(let i=0;i<4;i++){
-    const orb=s.reserveOrbs[i];
-    c.beginPath();c.arc(87.5+i*8.5,104.65,1.8,0,Math.PI*2);
-    c.fillStyle=orb?colors[orb.color]:"#662432";c.fill();
-    c.strokeStyle=orb?"#fff5b3":"#a03646";c.lineWidth=.35;c.stroke();
-  }
-  if(s.pushReady){
-    c.fillStyle="#660623";c.fillRect(81,79,39,20);
-    c.fillStyle="#ffe880";c.fillRect(81,79,39,.7);c.fillRect(81,98,39,.7);
-    label(c,"PUSH",100.5,88,10+Math.sin(time*5)*.4,36,"#fff6ac");
-    label(c,s.reachCountdown.toFixed(1),100.5,95,4.4,24,"#fff");
+function jackpot(c:Context,time:number) {
+  // Gold traces around the shrine and a fan of light behind the result.
+  c.save();c.translate(100.3,90.5);
+  c.globalCompositeOperation="lighter";
+  const shine=c.createRadialGradient(0,0,15,0,0,47);
+  shine.addColorStop(0,"#ffc01675");shine.addColorStop(.57,"#ff8a001c");shine.addColorStop(1,"#ff920000");
+  c.fillStyle=shine;c.fillRect(-47,-47,94,94);
+  if(time>0){
+    for(let i=0;i<28;i++) {
+      const a=i*Math.PI/14+.28*time;
+      const r=33+10*(.5+.5*Math.sin(i*41+time*3));
+      c.save();c.rotate(a);c.globalAlpha=.3+.3*Math.cos(time*6+i*7);
+      c.fillStyle=shine;
+      c.beginPath();c.moveTo(18,-.4);c.lineTo(r,-1.3);c.lineTo(20,.8);c.fill();
+      c.fillStyle="#fffcd5";c.fillRect(r-.35,-1.85,.7,3.7);c.fillRect(r-1.4,-.3,2.8,.6);
+      c.restore();
+    }
   }
   c.restore();
 }
 
-export function drawLive(c:Context, world:PhysicsWorld, s:GameSnapshot, t:number, elapsed:number, hasSpun:boolean, message:string) {
+export function drawLive(c:Context,world:PhysicsWorld,s:GameSnapshot,t:number,elapsed:number,
+                         events:GameEvent[],message:string,hd:boolean,played:boolean) {
   c.clearRect(0,0,WIDTH,HEIGHT);
   const hot=s.yakumonoOpen||s.mode==="reach"||s.mode==="rush";
   const moving=s.autoFire||s.firing;
-  if((moving||hot)&&t>0) lamps(c,t,hot);
-  // Existing small counter windows are used for live values only after play begins.
-  c.fillStyle="#160608";c.fillRect(207.6,17,24.4,18.4);
-  number(c,Math.round(s.power*100),3,209.5,19.3,20.8,13.7,"#fff1df");
-  c.fillStyle="#0a0817";c.fillRect(197,43,45,21.8);c.fillRect(197.5,79.2,45,8.7);
+  const win=s.mode==="jackpot";
+  if((moving||hot)&&t>0) lamps(c,t,hot,win);
+  if(win)jackpot(c,t);
+  if(!played&&!hd)return;
+  c.fillStyle="#1c0906";c.fillRect(208.1,17.55,23.68,16.6);
+  readout(c,Math.round(s.power*100),3,209.4,19,21,13.65,"#fff0cd");
+  c.fillStyle="#080613";
+  if(hd) {
+    c.beginPath();c.roundRect(197.77,44.7,45.1,19.6,2.35);c.fill();
+    c.fillRect(198.9,79.28,42.7,8.5);
+  } else {
+    c.fillRect(197,43,45,21.8);c.fillRect(197.5,79.2,45,8.7);
+  }
   const dir=s.power>=.74?"右打ち":"左打ち";
   const prompt=s.promptRight&&s.power<.74?"右打ち ▶":s.promptLeft&&s.power>=.74?"◀ 左打ち":dir;
   const stat=s.mode==="fever"?s.feverRound+"/"+s.feverRounds+" R"
-    :s.mode==="rush"?"RUSH":s.mode==="jackpot"?"FEVER":s.pushReady?"PUSH!"
-    :s.mode==="reach"||s.mode==="superReach"?"REACH":moving?"AUTO":"STOP";
-  label(c,message||prompt,219.6,48.6,7.3,43,"#ff6691");
-  label(c,stat,219.6,59.1,9.2,42,hot?"#ffeb86":"#ffae14");
-  number(c,s.balls,5,201,80,37.2,7,"#ffa815");
-  c.fillStyle="#150e1a";c.fillRect(103,201.6,33,10.5);
-  number(c,Math.floor(elapsed/60)%100,2,104,202.5,13,8.7,"#ff768a");
-  number(c,Math.floor(elapsed)%60,2,122.3,202.5,13,8.7,"#ff768a");
-  c.fillRect(119,204,.9,1.4);c.fillRect(119,208,.9,1.4);
-  if(hasSpun||s.mode!=="idle") reels(c,s,t);
+    :s.mode==="rush"?"RUSH":win?"FEVER":s.pushReady?"PUSH!"
+    :s.mode==="reach"||s.mode==="superReach"?"REACH":moving?"AUTO":played?"STOP":"LUCKY";
+  label(c,message||prompt,220.2,49.4,7.2,41,"#ff739a");
+  label(c,stat,220.2,59.1,9.05,40,hot?"#fff087":"#ffb927");
+  readout(c,s.balls,5,201.4,79.9,37.1,7.35,"#ffb436");
+  c.fillStyle="#130811";c.fillRect(102.8,200.75,34.6,11.9);
+  readout(c,Math.floor(elapsed/60)%100,2,104.25,202.2,13,8.7,"#ff7084");
+  readout(c,Math.floor(elapsed)%60,2,122.5,202.2,13,8.7,"#ff7084");
+  c.fillStyle="#ff7084";c.fillRect(119.3,204,1.08,1.32);c.fillRect(119.3,208,1.08,1.32);
+  reels(c,s,t,world.time);
+  if(win) {
+    const gold=c.createLinearGradient(0,152,0,166);
+    gold.addColorStop(0,"#fffcae");gold.addColorStop(.6,"#ffc528");gold.addColorStop(1,"#d77e00");
+    c.fillStyle=gold;c.beginPath();c.roundRect(76,153,48,13,3);c.fill();
+    label(c,"大当たり",100,159.5,9.8,42,"#9c001b");
+  }
   if(s.attackerOpen){
     c.fillStyle="#3e0412";c.fillRect(79,157,42,7.7);
     c.strokeStyle="#ffdf4f";c.lineWidth=.8;c.strokeRect(78.6,156.6,42.8,8.5);
@@ -275,12 +255,10 @@ export function drawLive(c:Context, world:PhysicsWorld, s:GameSnapshot, t:number
     c.fillStyle="#081830";c.fillRect(79,157,42,7.7);
     label(c,s.lcdSub,100,161,5.5,40,"#aeffd5");
   }
-  if(t>0) pinLight(c,world);
-  for(const b of world.balls){
-    const p=projectedPosition(b,s.attackerOpen);
-    const r=b.r*.55;
-    c.beginPath();c.arc(p.x+.55,p.y+.76,r*1.1,0,Math.PI*2);c.fillStyle="#010515c7";c.fill();
-    c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.strokeStyle="#cbfaff";c.lineWidth=.62;c.stroke();
-    metalBall(c,p.x,p.y,r,b.spin);
+  const balls=world.balls.map(b=>({b,p:projectedPosition(b,s.attackerOpen),r:b.r*.705}));
+  if(t>0) {
+    for(const {b,p,r} of balls)drawTrail(c,b,p,world.time,r);
   }
+  for(const {b,p,r} of balls)fieldBall(c,b,p,r);
+  if(t>0)pinLight(c,world,events);
 }

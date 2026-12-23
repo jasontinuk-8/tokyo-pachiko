@@ -2,7 +2,9 @@
 
 [Original panel](https://jasontinuk-8.github.io/tokyo-pachiko/) · [HD panel](https://jasontinuk-8.github.io/tokyo-pachiko/?skin=hd) · [Matsuri cabinet](https://jasontinuk-8.github.io/tokyo-pachiko/?skin=matsuri)
 
-The supplied 256 × 223 backplate keeps its original proportions and markings. The HD option has some reconstructed details. Both have raised brass pins, polished steel balls and a transparent payout assembly below the board. The original sample readouts switch to live counters when you start playing. Most pins in the play lanes have corresponding collision shapes. Studs on the crown and enclosed guides are decorative. The Matsuri design has its own pin layout.
+The 1344 × 1170 HD cabinet redraws the cherry blossoms, samurai, chrome housing and blue dial in the original layout. The pixel edition also uses the new dial. In HD the shaded brass pins line up with the live collision points. A short trail follows each steel ball and a spark marks a hard hit. The original pixel edition keeps extra decorative studs on the crown. Matsuri has its own pin layout.
+
+The three 5 × 7 LED reels accelerate and brake independently. A light and a click mark each stop. Matching symbols turn gold on Reach, and Super Reach shows a PUSH countdown in tenths of a second. Reduced motion suppresses sparks, trails and moving light effects.
 
 ## Retro controls
 
@@ -26,7 +28,7 @@ The supplied 256 × 223 backplate keeps its original proportions and markings. T
 
 ## Payout and tray physics
 
-Press **BALL** once to watch the full pour before shooting. A three-dimensional sphere simulation drives both glass chambers. The visible slots alternate front and back lanes. Each ball accelerates, rebounds and rolls into the pile. The renderer uses depth sorting, perspective and reflected highlights. Impacts drive short, position-dependent sounds. Stationary piles sleep until a ball enters or leaves.
+Press **BALL** once to watch the full pour before shooting. A three-dimensional sphere simulation drives both glass chambers. The visible slots alternate front and back lanes. Each ball accelerates, rebounds and rolls into the pile. The renderer uses depth sorting, perspective and reflected highlights. Impacts drive short, position-dependent sounds. Low-speed contacts damp out as each pile settles. A pour into the lower tray leaves the upper pile at rest.
 
 The upper tray holds 96 visible balls. Further payouts drop into the lower tray, with up to 70 visible balls. When both are full, older balls move into storage as new ones arrive. The lower display includes stored balls. **持ち玉** also includes any balls still travelling through the feed. Shooting draws from the upper tray and automatically feeds it from the lower tray when needed.
 

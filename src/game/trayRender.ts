@@ -96,10 +96,16 @@ function glazing(g:Context,bin:Basin) {
   poly(g,"#c3efff10",l+40,27,l+56,27,l+15,114,l-1,114);
   poly(g,"#c3efff0a",l+60,27,l+66,27,l+25,114,l+19,114);
   poly(g,"#f0ffff0b",r-10,27,r,27,r,65,r-20,114,r-48,114);
-  // Clear front plate. Its thick upper edge catches a diagonal reflection.
-  box(g,l,71,w,46,3,ramp(g,0,71,0,45,["#c6ecff22","#397cc819","#3079d10a","#203e660f","#101c3063"]));
-  box(g,l,70.7,w,1.1,.5,ramp(g,l,0,w,0,["#d9feffcd","#b2dfff49","#acd7f629","#bbf7ffb3"]));
-  box(g,l+2,72.2,w-4,.6,.3,"#101c3b87");
+  // One curved sheet of optical glass, with the reflection strongest at
+  // the outside edges and a clear centre so it cannot split a falling ball.
+  const glass=ramp(g,l,48,w*.13,64,["#b5e8ff00","#d7f8ff09","#407cbe06","#12234337"]);
+  box(g,l,28,w,87,4,glass);
+  for(const side of [-1,1]){
+    const x=mid+side*w*.5;
+    const edge=ramp(g,x,0,-side*w*.32,0,["#efffff55","#a7ddff1a","#adceff00"]);
+    g.strokeStyle=edge;g.lineWidth=.68;g.beginPath();g.moveTo(x,73);
+    g.quadraticCurveTo(x-side*w*.07,70.4,x-side*w*.32,69.8);g.stroke();
+  }
   box(g,l+1,32,1.3,80,1,"#e1fffd80");box(g,r-2.3,32,1.3,80,1,"#eafeff7c");
   g.restore();
   // The mouth overlaps the tops of new balls until they clear it.

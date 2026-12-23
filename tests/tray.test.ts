@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { mulberry32 } from "../src/game/rng";
 import { RENT_BALLS, TRAY_RENDER_CAP } from "../src/game/constants";
 import { DEPTH, FLOOR, LOWER, MOUTH, UPPER, TrayWorld } from "../src/game/tray";
 
@@ -82,6 +83,26 @@ describe("dual tray conservation and cadence", () => {
 });
 
 describe("three-dimensional payout chambers", () => {
+  it("leaves the upper pile completely still during a new lower-tray pour", () => {
+    const random=vi.spyOn(Math,"random").mockImplementation(mulberry32(71));
+    try {
+      const tray=new TrayWorld();
+      tray.pour(UPPER.capacity);
+      settle(tray,12);
+      const frozen=tray.balls.map(b=>({...b}));
+      expect(frozen.length).toBe(UPPER.capacity);
+      expect(frozen.every(b=>b.settled && !b.vx && !b.vy && !b.vz)).toBe(true);
+      tray.pour(20);
+      settle(tray,.42);
+      expect(tray.lowerBalls.some(b=>b.vy>50)).toBe(true);
+      expect(tray.balls).toEqual(frozen);
+      tray.consume();
+      settle(tray,.2);
+      expect(tray.balls).not.toEqual(frozen);
+      expect(tray.total).toBe(UPPER.capacity+19);
+    } finally { random.mockRestore(); }
+  });
+
   it("accelerates under gravity, rebounds on the floor and sleeps until disturbed", () => {
     const tray=new TrayWorld();
     tray.pour(1);

@@ -90,6 +90,35 @@ describe("ball inventory", () => {
 });
 
 describe("complete bonus sequence", () => {
+  it("rolls continuously in symbol order and stops each reel once on the drawn value", () => {
+    const game=new PachinkoGame({seed:45});
+    game.forceOutcome("jackpot");
+    game.dropInto("heso");
+    const stops:number[]=[];
+    let previous=game.snapshot().reels;
+    for(let frame=0;frame<390;frame++){
+      game.tick(1/60);
+      const {reels}=game.snapshot();
+      for(let i=0;i<3;i++){
+        const travel=(reels.offsets[i]-previous.offsets[i]+9)%9;
+        expect(travel).toBeLessThan(.45);
+        expect(reels.values[i]).toBe(1+Math.floor(reels.offsets[i]));
+        if(!previous.spinning[i])expect(travel).toBe(0);
+      }
+      for(const e of game.drainEvents())if(e.type==="reelStop"){
+        stops.push(e.index);
+        expect(reels.stoppedAt[e.index]).toBe(game.world.time);
+        expect(reels.spinning[e.index]).toBe(false);
+        expect(reels.offsets[e.index]).toBe(reels.values[e.index]-1);
+      }
+      previous=reels;
+    }
+    expect(stops).toEqual([0,1,2]);
+    expect(new Set(previous.values).size).toBe(1);
+    expect(game.mode).toBe("jackpot");
+    expect(game.bonusCount).toBe(1);
+  });
+
   it("runs a forced SP reach with PUSH, fever rounds, then ST", () => {
     const game = new PachinkoGame({seed:45,balls:20,kakuhenRate:1});
     game.forceOutcome("jackpot");

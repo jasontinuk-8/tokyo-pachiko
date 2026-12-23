@@ -23,6 +23,7 @@ try {
   const snap=()=>p.evaluate(()=>window.__PACHINKO__.snapshot());
   const state=()=>p.evaluate(()=>{const g=window.__PACHINKO__.game;return {total:g.tray.total,fires:g.world.nextId-1,clock:g.world.time,lower:g.tray.lowerBalls.length};});
   await p.goto(url+"?playtest=1");
+  await p.waitForFunction(()=>document.querySelector(".game-stage img").naturalWidth===256);
   await get(".game-stage img").evaluate(i=>i.decode());
   assert.equal(await get(".game-stage img").getAttribute("src"),original);
   assert(await get(".pin-glass").evaluate(n=>{
@@ -30,6 +31,9 @@ try {
     return px.some((v,i)=>i%4===3 && v>100);
   }),"Missing raised pin overlay");
   console.log("Source backplate intact, pins visible before play");
+  await p.goto(url+"?playtest=1&skin=hd");
+  await p.waitForFunction(()=>document.querySelector(".game-stage img").naturalWidth===1344);
+  assert.equal(await get(".game-stage img").evaluate(i=>i.naturalHeight),1170);
   async function fits(){
     const checks=await p.evaluate(()=>{
       const cabinet=document.querySelector(".game-stage").getBoundingClientRect();
@@ -58,7 +62,7 @@ try {
     await get(".inspection").waitFor({state:"hidden"});
     assert(await get(".drawer").isVisible());
     await fits();
-    console.log("Layout and controls",width,height);
+    console.log("HD layout and controls",width,height);
   }
   await p.reload();
   await hit("#phoneUpper");
@@ -76,7 +80,7 @@ try {
   assert.equal((await state()).total,125);
   await p.setViewportSize({width:390,height:844});
   console.log("Spout, free fall, multiple depths, overflow, zoom and rotation passed");
-  await p.reload();
+  await p.goto(url+"?playtest=1");
   await hit("#retroPlay");
   await p.waitForFunction(()=>window.__PACHINKO__.game.world.nextId>2);
   await hit("#retroStop");
@@ -111,14 +115,28 @@ try {
   assert.equal((await snap()).mode,"fever");
   await hit("#returnToRetro");await get("#retroPlay").waitFor();
   console.log("Launch, rent, stacking, aim, pause, HD, dial, Fever, skin switching passed");
+  await p.setViewportSize({width:390,height:844});
   await p.goto(pathToFileURL(resolve("tokyo-neon.html")).href+"?playtest=1&skin=hd");
   await p.waitForFunction(()=>document.querySelector(".game-stage img").naturalWidth===1344);
+  await fits();
+  const lights=async (x,y,w,h)=>get(".live-glass").evaluate((n,[x,y,w,h])=>{
+    const s=n.width/256;
+    const data=n.getContext("2d").getImageData(x*s,y*s,w*s,h*s).data;
+    let count=0;
+    for(let i=0;i<data.length;i+=4)if(data[i]>235&&data[i+1]>165&&data[i+2]>132)count++;
+    return count;
+  },[x,y,w,h]);
+  await p.waitForFunction(()=>document.querySelector(".game-stage img").dataset.quality==="hd");
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  for (const x of [80,94,107])assert(await lights(x,78,13,21)>8,"Dim idle LED");
   await p.evaluate(()=>{const g=window.__PACHINKO__.game;g.forceOutcome("jackpot");g.dropInto("heso");for(let i=0;i<5;i++)g.dropInto("heso");});
   assert.equal((await snap()).reserved,4);
   await p.waitForFunction(()=>window.__PACHINKO__.game.pushReady);
+  assert(await lights(84,81,32,10)>75,"Missing PUSH lettering");
+  assert(await lights(96,92,9,6)>3,"Missing PUSH seconds");
   await hit("#retroPush");
   assert(!(await snap()).pushReady);
   assert.equal((await snap()).cutIn,"PUSH成功!!");
   assert.deepEqual(errors,[]);
-  console.log("Offline HD, 4 reserves and Super Reach PUSH passed");
+  console.log("Offline HD, three lit LED reels, 4 reserves, Super Reach PUSH and countdown passed");
 } finally {await b.close();}

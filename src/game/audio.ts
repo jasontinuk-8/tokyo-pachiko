@@ -66,6 +66,8 @@ export class ParlourAudio {
         this.fanfare(true);
       } else if (event.type === "rent") {
         this.chime([440, 554, 659, 880], 0.08);
+      } else if (event.type === "reelStop") {
+        this.chime([[659, 880, 1319][event.index]], .06);
       } else if (event.type === "spinEnd") {
         this.stopReach();
       } else if (event.type === "spinStart") {

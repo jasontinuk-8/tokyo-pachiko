@@ -22,7 +22,9 @@ export class TrayWorld {
   private accumulator = 0;
   private pourClock = 0;
   private lowerClock = 0;
-  private quiet = 0;
+  // A stream into one pane must never wake the pile in the other.
+  private upperRest = 0;
+  private lowerRest = 0;
   private readonly head = new Int16Array(COLS * ROWS);
   private readonly next = new Int16Array(Math.max(UPPER.capacity, LOWER.capacity));
   private readonly checkpoints = new Float32Array((UPPER.capacity + LOWER.capacity) * 3);
@@ -39,7 +41,6 @@ export class TrayWorld {
   pour(count: number): void {
     if (!Number.isFinite(count) || count < 1) return;
     this.pendingPour += Math.floor(count);
-    this.quiet = 0;
     this.revision++;
   }
 
@@ -53,11 +54,12 @@ export class TrayWorld {
       if (value > score) { best = i; score = value; }
     }
     balls.splice(best, 1);
+    if (balls === this.balls) this.upperRest = 0;
+    else this.lowerRest = 0;
   }
 
   consume(): boolean {
     if (!this.total) return false;
-    this.quiet = 0;
     this.revision++;
     if (this.balls.length) {
       this.drawFrom(this.balls);
@@ -79,7 +81,7 @@ export class TrayWorld {
   reset(): void {
     this.balls = []; this.lowerBalls = [];
     this.pendingPour = this.lowerPending = this.stored = 0;
-    this.accumulator = this.pourClock = this.lowerClock = this.quiet = 0;
+    this.accumulator = this.pourClock = this.lowerClock = this.upperRest = this.lowerRest = 0;
     this.sample = 0; this.hits = []; this.time = 0; this.revision++;
   }
 
@@ -87,21 +89,19 @@ export class TrayWorld {
     this.hits.length = 0;
     const elapsed = Math.min(Math.max(dt, 0), 0.1);
     this.time += elapsed;
-    if (this.quiet >= .4 || !this.total) return;
+    if (!this.total || (this.upperRest >= 3 && this.lowerRest >= 3 && !this.pendingPour && !this.lowerPending)) return;
     this.accumulator += elapsed;
     while (this.accumulator + 1e-9 >= STEP) {
       this.accumulator -= STEP;
       this.releasePour();
-      this.simulate(this.balls, UPPER);
-      this.simulate(this.lowerBalls, LOWER);
+      if (this.upperRest < 3) this.simulate(this.balls, UPPER);
+      if (this.lowerRest < 3) this.simulate(this.lowerBalls, LOWER);
       this.revision++;
       if (++this.sample < 18) continue;
       this.sample = 0;
-      const upperStill = this.resting(this.balls, 0);
-      const lowerStill = this.resting(this.lowerBalls, UPPER.capacity*3);
-      this.quiet = !this.pendingPour && !this.lowerPending && upperStill && lowerStill ? this.quiet + .1 : 0;
-      if (this.quiet >= .4) {
-        for (const b of [...this.balls, ...this.lowerBalls]) b.vx = b.vy = b.vz = 0;
+      this.upperRest = this.resting(this.balls, 0, this.upperRest);
+      this.lowerRest = this.resting(this.lowerBalls, UPPER.capacity*3, this.lowerRest);
+      if (this.upperRest >= 3 && this.lowerRest >= 3 && !this.pendingPour && !this.lowerPending) {
         this.accumulator = 0;
         break;
       }
@@ -137,6 +137,8 @@ export class TrayWorld {
         this.drawFrom(balls);
         this.stored++;
       }
+      if (bin === UPPER) this.upperRest = 0;
+      else this.lowerRest = 0;
       balls.push({
         id: this.nextId++, x, y: MOUTH, z, r: R,
         vx: (Math.random() - .5) * 225, vy: 48 + Math.random() * 52,
@@ -176,7 +178,8 @@ export class TrayWorld {
 
   // Sample 100 ms of net motion. Contact pressure in the bottom layer can
   // generate small impulses between solver iterations in a stationary pile.
-  private resting(balls: TrayBall[], n:number): boolean {
+  private resting(balls: TrayBall[], n:number, rest:number): number {
+    if (!balls.length || rest >= 3) return 3;
     let quiet = true;
     for (const b of balls) {
       const dx = b.x-this.checkpoints[n], dy = b.y-this.checkpoints[n+1], dz = b.z-this.checkpoints[n+2];
@@ -186,15 +189,18 @@ export class TrayWorld {
       b.settled = b.y > MOUTH + 12 && dx*dx+dy*dy+dz*dz < .36;
       if (!b.settled) quiet = false;
     }
-    return quiet;
+    const consecutive = quiet ? rest + 1 : 0;
+    if (consecutive === 3) for (const b of balls) b.vx = b.vy = b.vz = 0;
+    return consecutive;
   }
 
   private contain(b: TrayBall, bin: Basin): void {
     if (b.y + R > FLOOR) {
       b.y = FLOOR - R;
       if (b.vy > 80) this.hit(b.x, b.y, b.vy);
-      if (b.vy > 0) b.vy = b.vy > 38 ? -b.vy * .47 : 0;
-      b.vx *= .93; b.vz *= .93;
+      if (b.vy > 0) b.vy = b.vy > 50 ? -b.vy * .45 : 0;
+      const grip = b.vx*b.vx+b.vz*b.vz < 32*32 ? .78 : .93;
+      b.vx *= grip; b.vz *= grip;
     }
     if (b.y < MOUTH) { b.y = MOUTH; b.vy = Math.abs(b.vy) * .25; }
     if (b.z < R) { b.z = R; b.vz = Math.abs(b.vz) * .54; }
@@ -219,13 +225,21 @@ export class TrayWorld {
     const vx = b.vx - a.vx, vy = b.vy - a.vy, vz = b.vz - a.vz;
     const vn = vx*nx + vy*ny + vz*nz;
     if (vn >= 0) return;
-    const bounce = vn < -80 ? .53 : vn < -34 ? .21 : 0;
+    const bounce = vn < -80 ? .53 : vn < -46 ? .14 : 0;
     const impulse = -(1 + bounce) * vn * .5;
     const tx = vx - vn*nx, ty = vy - vn*ny, tz = vz - vn*nz;
     const friction = Math.min(.45, impulse*.21 / Math.sqrt(tx*tx + ty*ty + tz*tz + .001));
     const ix = impulse*nx - friction*tx, iy = impulse*ny - friction*ty, iz = impulse*nz - friction*tz;
     a.vx -= ix; a.vy -= iy; a.vz -= iz;
     b.vx += ix; b.vy += iy; b.vz += iz;
+    // Damp only supported, light contacts. Falling spheres and the first
+    // steel-on-steel rebound retain their original lateral energy.
+    if (vn > -36 && Math.abs(ny) > .42) {
+      const top = ny > 0 ? a : b;
+      if (top.vx*top.vx + top.vy*top.vy + top.vz*top.vz < 30*30) {
+        top.vx *= .92; top.vy *= .84; top.vz *= .92;
+      }
+    }
     if (-vn > 80) this.hit((a.x + b.x)/2, (a.y + b.y)/2, -vn);
   }
 

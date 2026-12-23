@@ -41,8 +41,9 @@
 .game-stage .dial:active{cursor:grabbing}
 .game-stage .push-sensor.ready{box-shadow:0 0 12px 3px #ffd245b0}
 .game-stage .dial-mark{
-  position:absolute;top:2%;height:21%;width:6%;left:47%;
-  background:#ffefaf;box-shadow:0 0 4px #fff4cc;transform-origin:50% 229%;pointer-events:none;
+  position:absolute;top:5%;height:14%;width:6%;left:47%;
+  background:linear-gradient(#fff,#ffe06b);clip-path:polygon(50% 0,100% 100%,0 100%);
+  transform-origin:50% 360%;pointer-events:none;
 }
 .retro .drawer {
   position:relative;width:var(--machine);flex:none;
