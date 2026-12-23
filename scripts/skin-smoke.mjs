@@ -25,35 +25,57 @@ try {
   await p.goto(url+"?playtest=1");
   await get(".game-stage img").evaluate(i=>i.decode());
   assert.equal(await get(".game-stage img").getAttribute("src"),original);
-  const opening=await p.screenshot();
-  const reference=await b.newPage({viewport:{width:256,height:223}});
-  await reference.setContent('<body style="margin:0"><img style="display:block" src="'+original+'"></body>');
-  await reference.locator("img").evaluate(i=>i.decode());
-  assert(opening.equals(await reference.screenshot()),"Idle view must match supplied image at native size");
-  await reference.close();
-  console.log("Source image and opening screenshot match, 256×223");
+  assert(await get(".pin-glass").evaluate(n=>{
+    const px=n.getContext("2d").getImageData(0,0,n.width,n.height).data;
+    return px.some((v,i)=>i%4===3 && v>100);
+  }),"Missing raised pin overlay");
+  console.log("Source backplate intact, pins visible before play");
   async function fits(){
     const checks=await p.evaluate(()=>{
-      const nodes=[...document.querySelectorAll(".game-stage,.hotspot,.drawer:not([hidden]),dialog[open]")];
+      const cabinet=document.querySelector(".game-stage").getBoundingClientRect();
+      const tray=document.querySelector(".drawer").getBoundingClientRect();
+      if(Math.abs(cabinet.width/cabinet.height-256/223)>.001||tray.y<cabinet.bottom-.5||!tray.height)return [{id:"overlap",inside:false}];
+      const live=[...document.querySelectorAll(".drawer canvas")].filter(n=>n.clientWidth);
+      if(!live.length||!live.every(c=>c.clientHeight>45))return [{id:"tray",inside:false}];
+      const controls=[...document.querySelectorAll(".drawer button")].filter(n=>n.clientWidth);
+      const nodes=[...document.querySelectorAll(".game-stage,.hotspot,.drawer,dialog[open],dialog[open] canvas,dialog[open] .lens-controls button"),...live,...controls];
       return nodes.map(n=>{const r=n.getBoundingClientRect();return {id:n.id||n.className,inside:r.x>=-1&&r.y>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&r.width>0&&r.height>0};});
     });
     assert(checks.every(c=>c.inside),JSON.stringify(checks.filter(c=>!c.inside)));
     assert(await p.evaluate(()=>document.documentElement.scrollHeight===innerHeight&&document.documentElement.scrollWidth===innerWidth));
   }
-  for (const [width,height] of [[1280,720],[1920,1080],[320,568],[844,390],[390,844]]){
+  for (const [width,height] of [[1280,720],[1920,1080],[320,568],[375,667],[390,690],[768,1024],[844,390],[390,844]]){
     await p.setViewportSize({width,height});
     await fits();
     await hit("#retroItem");
-    await get("dialog").waitFor();
+    await get("dialog.detail").waitFor();
     await fits();
     await hit("#resumeGame");
-    if (!await get(".drawer").isVisible()) await hit("#retroLook");
-    await get(".drawer").waitFor();
-    await fits();
     await hit("#retroLook");
-    await get(".drawer").waitFor({state:"hidden"});
+    await get(".inspection").waitFor();
+    await fits();
+    await hit("#lensBack");
+    await get(".inspection").waitFor({state:"hidden"});
+    assert(await get(".drawer").isVisible());
+    await fits();
     console.log("Layout and controls",width,height);
   }
+  await p.reload();
+  await hit("#phoneUpper");
+  await hit("#lensRent");
+  await p.waitForFunction(()=>window.__PACHINKO__.game.tray.balls.length>=15);
+  const midair=await p.evaluate(()=>window.__PACHINKO__.game.tray.balls.map(({x,y,z})=>({x,y,z})));
+  assert(midair.some(b=>b.y<52)&&midair.some(b=>b.y>70));
+  assert(Math.max(...midair.map(b=>b.z))-Math.min(...midair.map(b=>b.z))>6);
+  await p.waitForFunction(()=>window.__PACHINKO__.game.tray.lowerBalls.length>5);
+  await hit("#lensBack");
+  assert.equal((await state()).total,125);
+  assert(await get("#phoneLower").isVisible());
+  await p.setViewportSize({width:844,height:390});await fits();
+  assert(await get("#liveTray").isVisible());
+  assert.equal((await state()).total,125);
+  await p.setViewportSize({width:390,height:844});
+  console.log("Spout, free fall, multiple depths, overflow, zoom and rotation passed");
   await p.reload();
   await hit("#retroPlay");
   await p.waitForFunction(()=>window.__PACHINKO__.game.world.nextId>2);

@@ -29,6 +29,7 @@ export interface Ball {
   stuckX: number;
   stuckY: number;
   passedThru: boolean;
+  guide?: { x:number; y:number; exit:number; t:number };
 }
 
 export interface Pin {
@@ -79,6 +80,8 @@ export interface HitEvent {
 }
 
 export interface TrayBall {
+  z: number;
+  vz: number;
   id: number;
   x: number;
   y: number;

@@ -1,12 +1,17 @@
-import { TRAY_BALL_R, TRAY_GRAVITY, TRAY_H, TRAY_RENDER_CAP, TRAY_W } from "./constants";
+import { TRAY_BALL_R as R, TRAY_GRAVITY, TRAY_H, TRAY_RENDER_CAP, TRAY_W } from "./constants";
 import type { HitEvent, TrayBall } from "./types";
 
-const UPPER_CAP = Math.min(112, TRAY_RENDER_CAP);
-const LOWER_CAP = 96;
-const STEP = 1 / 240;
-const CELL = TRAY_BALL_R * 2.05;
-const COLS = Math.ceil(TRAY_W / CELL) + 2;
+// The camera faces the glass at z = 0. All dimensions include the radius of
+// the ball. The renderer uses these very same dimensions for the two shells.
+export const DEPTH = 29.5, FLOOR = 115, MOUTH = 25;
+export const UPPER = { left: 10, right: 220, outlet: 115, capacity: TRAY_RENDER_CAP };
+export const LOWER = { left: 235, right: 390, outlet: 312.5, capacity: 70 };
+export type Basin = typeof UPPER;
+const STEP = 1 / 180, INTERVAL = 1 / 36;
+const CELL = R * 2.1, COLS = Math.ceil(TRAY_W / CELL) + 2;
 const ROWS = Math.ceil(TRAY_H / CELL) + 2;
+const SLOTS = [0, 5, 1, 3, 2, 4];
+const DRAG = Math.exp(-.36 * STEP);
 
 export class TrayWorld {
   balls: TrayBall[] = [];
@@ -17,164 +22,218 @@ export class TrayWorld {
   private accumulator = 0;
   private pourClock = 0;
   private lowerClock = 0;
+  private quiet = 0;
+  private readonly head = new Int16Array(COLS * ROWS);
+  private readonly next = new Int16Array(Math.max(UPPER.capacity, LOWER.capacity));
+  private readonly checkpoints = new Float32Array((UPPER.capacity + LOWER.capacity) * 3);
+  private sample = 0;
   nextId = 1;
   hits: HitEvent[] = [];
-  spoutX = 200;
-  spoutY = 30;
   time = 0;
+  revision = 0;
 
   get overflow(): number { return this.lowerBalls.length + this.lowerPending + this.stored; }
   get total(): number { return this.balls.length + this.pendingPour + this.overflow; }
   snapshotCount(): number { return this.balls.length; }
-  pour(count: number): void { this.pendingPour += Math.max(0, Math.floor(count)); }
+
+  pour(count: number): void {
+    if (!Number.isFinite(count) || count < 1) return;
+    this.pendingPour += Math.floor(count);
+    this.quiet = 0;
+    this.revision++;
+  }
+
+  // The feed draws from the bottom corner first. Taking a supporting ball
+  // wakes the column above it so that the stack slides down under gravity.
+  private drawFrom(balls: TrayBall[]): void {
+    let best = 0, score = -Infinity;
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i]!;
+      const value = b.y * 3.5 + b.x * .42 + b.z * .6;
+      if (value > score) { best = i; score = value; }
+    }
+    balls.splice(best, 1);
+  }
 
   consume(): boolean {
-    if (this.total === 0) return false;
+    if (!this.total) return false;
+    this.quiet = 0;
+    this.revision++;
     if (this.balls.length) {
-      let best = 0;
-      for (let i = 1; i < this.balls.length; i++) {
-        if (this.balls[i]!.x + this.balls[i]!.y * 2 > this.balls[best]!.x + this.balls[best]!.y * 2) best = i;
-      }
-      this.balls.splice(best, 1);
-      if (this.pendingPour === 0 && this.overflow > 0) {
+      this.drawFrom(this.balls);
+      if (!this.pendingPour && this.overflow) {
         this.takeLower();
         this.pendingPour++;
       }
-    } else if (this.pendingPour > 0) this.pendingPour--;
+    } else if (this.pendingPour) this.pendingPour--;
     else this.takeLower();
     return true;
   }
 
   private takeLower(): void {
-    if (this.lowerBalls.length) this.lowerBalls.pop();
+    if (this.stored) this.stored--;
+    else if (this.lowerBalls.length) this.drawFrom(this.lowerBalls);
     else if (this.lowerPending) this.lowerPending--;
-    else if (this.stored) this.stored--;
-    if (this.stored && this.lowerBalls.length + this.lowerPending < LOWER_CAP) {
-      this.stored--; this.lowerPending++;
-    }
   }
 
   reset(): void {
     this.balls = []; this.lowerBalls = [];
     this.pendingPour = this.lowerPending = this.stored = 0;
-    this.accumulator = this.pourClock = this.lowerClock = 0;
-    this.hits = []; this.time = 0;
+    this.accumulator = this.pourClock = this.lowerClock = this.quiet = 0;
+    this.sample = 0; this.hits = []; this.time = 0; this.revision++;
   }
 
   step(dt: number): void {
-    this.hits = [];
+    this.hits.length = 0;
     const elapsed = Math.min(Math.max(dt, 0), 0.1);
     this.time += elapsed;
+    if (this.quiet >= .4 || !this.total) return;
     this.accumulator += elapsed;
     while (this.accumulator + 1e-9 >= STEP) {
       this.accumulator -= STEP;
-      this.releasePour(STEP);
-      this.simulate(this.balls, STEP);
-      this.simulate(this.lowerBalls, STEP);
+      this.releasePour();
+      this.simulate(this.balls, UPPER);
+      this.simulate(this.lowerBalls, LOWER);
+      this.revision++;
+      if (++this.sample < 18) continue;
+      this.sample = 0;
+      const upperStill = this.resting(this.balls, 0);
+      const lowerStill = this.resting(this.lowerBalls, UPPER.capacity*3);
+      this.quiet = !this.pendingPour && !this.lowerPending && upperStill && lowerStill ? this.quiet + .1 : 0;
+      if (this.quiet >= .4) {
+        for (const b of [...this.balls, ...this.lowerBalls]) b.vx = b.vy = b.vz = 0;
+        this.accumulator = 0;
+        break;
+      }
     }
   }
 
-  private releasePour(dt: number): void {
-    // Feed cadence is time-based, not dependent on the display refresh rate.
-    this.pourClock = this.pendingPour ? this.pourClock + dt : 0;
-    while (this.pendingPour && this.pourClock >= 1 / 110) {
-      this.pourClock -= 1 / 110;
+  private releasePour(): void {
+    this.pourClock = this.pendingPour ? this.pourClock + STEP : 0;
+    if (this.pourClock + 1e-9 >= INTERVAL) {
+      if (this.balls.length === UPPER.capacity) this.lowerPending++;
+      else if (!this.dispense(this.balls, UPPER)) return;
       this.pendingPour--;
-      if (this.balls.length < UPPER_CAP) this.balls.push(this.makeBall(this.spoutX));
-      else this.lowerPending++;
+      this.pourClock = 0;
     }
-    this.lowerClock = this.lowerPending ? this.lowerClock + dt : 0;
-    while (this.lowerPending && this.lowerClock >= 1 / 85) {
-      this.lowerClock -= 1 / 85;
+    this.lowerClock = this.lowerPending ? this.lowerClock + STEP : 0;
+    if (this.lowerClock + 1e-9 >= INTERVAL && this.dispense(this.lowerBalls, LOWER)) {
       this.lowerPending--;
-      if (this.lowerBalls.length < LOWER_CAP) this.lowerBalls.push(this.makeBall(90));
-      else this.stored++;
+      this.lowerClock = 0;
     }
   }
 
-  private makeBall(x: number): TrayBall {
-    return {
-      id: this.nextId++, x: x + (Math.random() - 0.5) * 28,
-      y: this.spoutY + Math.random() * 5,
-      vx: (Math.random() - 0.5) * 230,
-      vy: 80 + Math.random() * 70, r: TRAY_BALL_R,
-      spin: Math.random() * Math.PI * 2, settled: false,
-    };
+  // Alternate between the six lanes inside each steel chute. A blocked lane
+  // cannot eject another ball into the volume occupied by a preceding ball.
+  private dispense(balls: TrayBall[], bin: Basin): boolean {
+    for (let i = 0; i < SLOTS.length; i++) {
+      const slot = SLOTS[(this.nextId + i) % SLOTS.length]!;
+      const x = bin.outlet + (slot % 3 - 1) * 14;
+      const z = slot < 3 ? 7.5 : DEPTH - 7.5;
+      if (balls.some(b => (b.x-x)**2 + (b.y-MOUTH)**2 + (b.z-z)**2 < 4*R*R)) continue;
+      if (balls.length === bin.capacity) {
+        // The hidden return magazine takes a ball at the bottom, leaving
+        // room for every successive payout to fall visibly through the glass.
+        this.drawFrom(balls);
+        this.stored++;
+      }
+      balls.push({
+        id: this.nextId++, x, y: MOUTH, z, r: R,
+        vx: (Math.random() - .5) * 225, vy: 48 + Math.random() * 52,
+        vz: (Math.random() - .5) * 135, spin: Math.random() * Math.PI * 2, settled: false,
+      });
+      return true;
+    }
+    return false;
   }
 
-  private simulate(balls: TrayBall[], dt: number): void {
+  private simulate(balls: TrayBall[], bin: Basin): void {
     if (!balls.length) return;
     for (const b of balls) {
-      b.vy += TRAY_GRAVITY * dt;
-      b.vx *= Math.exp(-1.5 * dt);
-      b.vy *= Math.exp(-0.5 * dt);
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      b.spin += b.vx * dt / b.r;
-      this.contain(b);
+      b.vx *= DRAG; b.vz *= DRAG; b.vy = (b.vy + TRAY_GRAVITY * STEP) * DRAG;
+      b.x += b.vx * STEP; b.y += b.vy * STEP; b.z += b.vz * STEP;
+      b.spin += (b.vx + b.vz * .4) * STEP / b.r;
+      this.contain(b, bin);
     }
-    // Uniform spatial buckets: only nearby balls can touch.
-    const grid: (TrayBall[] | undefined)[] = Array(COLS * ROWS);
-    for (const b of balls) {
-      const cx = Math.floor(b.x / CELL) + 1, cy = Math.floor(b.y / CELL) + 1;
-      for (let y = cy - 1; y <= cy + 1; y++) {
-        for (let x = cx - 1; x <= cx + 1; x++) {
-          const bucket = grid[y * COLS + x];
-          if (bucket) for (const a of bucket) this.collide(a, b);
+    // Shallow bins need only an XY broad phase. Narrow phase and impulses
+    // operate on actual 3D spheres, including the front and back panes.
+    for (let pass = 0; pass < 2; pass++) {
+      this.head.fill(-1);
+      for (let i = 0; i < balls.length; i++) {
+        const b = balls[i]!;
+        const k = (Math.floor(b.y / CELL) + 1) * COLS + Math.floor(b.x / CELL) + 1;
+        for (let y = k - COLS; y <= k + COLS; y += COLS) {
+          for (let x = y - 1; x <= y + 1; x++) {
+            for (let j = this.head[x]!; j >= 0; j = this.next[j]!) this.collide(balls[j]!, b);
+          }
         }
+        this.next[i] = this.head[k]!;
+        this.head[k] = i;
       }
-      (grid[cy * COLS + cx] ??= []).push(b);
-    }
-    for (const b of balls) {
-      this.contain(b);
-      b.settled = Math.abs(b.vx) < 18 && Math.abs(b.vy) < 18 && b.y > 45;
+      for (const b of balls) this.contain(b, bin);
     }
   }
 
-  private contain(b: TrayBall): void {
-    const floor = TRAY_H - 10;
-    const curve = Math.max(0, b.y - 70) * 0.18;
-    const left = 16 + curve, right = TRAY_W - 16 - curve;
-    if (b.y + b.r > floor) {
-      b.y = floor - b.r;
-      if (b.vy > 0) {
-        if (b.vy > 85) this.hit(b.x, b.y, b.vy);
-        b.vy = b.vy > 45 ? -b.vy * 0.34 : 0;
-      }
-      b.vx *= 0.91;
+  // Sample 100 ms of net motion. Contact pressure in the bottom layer can
+  // generate small impulses between solver iterations in a stationary pile.
+  private resting(balls: TrayBall[], n:number): boolean {
+    let quiet = true;
+    for (const b of balls) {
+      const dx = b.x-this.checkpoints[n], dy = b.y-this.checkpoints[n+1], dz = b.z-this.checkpoints[n+2];
+      this.checkpoints[n++] = b.x;
+      this.checkpoints[n++] = b.y;
+      this.checkpoints[n++] = b.z;
+      b.settled = b.y > MOUTH + 12 && dx*dx+dy*dy+dz*dz < .36;
+      if (!b.settled) quiet = false;
     }
-    if (b.x - b.r < left) { b.x = left + b.r; b.vx = Math.abs(b.vx) * 0.36; }
-    if (b.x + b.r > right) { b.x = right - b.r; b.vx = -Math.abs(b.vx) * 0.36; }
-    if (b.y - b.r < 27) { b.y = 27 + b.r; if (b.vy < 0) b.vy *= -0.18; }
+    return quiet;
+  }
+
+  private contain(b: TrayBall, bin: Basin): void {
+    if (b.y + R > FLOOR) {
+      b.y = FLOOR - R;
+      if (b.vy > 80) this.hit(b.x, b.y, b.vy);
+      if (b.vy > 0) b.vy = b.vy > 38 ? -b.vy * .47 : 0;
+      b.vx *= .93; b.vz *= .93;
+    }
+    if (b.y < MOUTH) { b.y = MOUTH; b.vy = Math.abs(b.vy) * .25; }
+    if (b.z < R) { b.z = R; b.vz = Math.abs(b.vz) * .54; }
+    if (b.z > DEPTH - R) { b.z = DEPTH - R; b.vz = -Math.abs(b.vz) * .54; }
+    if (b.x < bin.left + R || b.x > bin.right - R) {
+      if (Math.abs(b.vx) > 75) this.hit(b.x, b.y, Math.abs(b.vx));
+      const left = b.x < bin.left + R;
+      b.x = left ? bin.left + R : bin.right - R;
+      b.vx = Math.abs(b.vx) * (left ? .5 : -.5);
+    }
   }
 
   private collide(a: TrayBall, b: TrayBall): void {
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const limit = a.r + b.r;
-    const d2 = dx * dx + dy * dy;
-    if (d2 >= limit * limit) return;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const d2 = dx*dx + dy*dy + dz*dz;
+    if (d2 >= 4*R*R) return;
     const d = Math.sqrt(d2);
-    const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;
-    const correction = Math.max(0, limit - d - 0.04) * 0.51;
-    a.x -= nx * correction; a.y -= ny * correction;
-    b.x += nx * correction; b.y += ny * correction;
-    const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
-    const vn = rvx * nx + rvy * ny;
+    const nx = d ? dx/d : 1, ny = d ? dy/d : 0, nz = d ? dz/d : 0;
+    const correction = Math.max(0, 2*R - d - .014) * .5;
+    a.x -= nx * correction; a.y -= ny * correction; a.z -= nz * correction;
+    b.x += nx * correction; b.y += ny * correction; b.z += nz * correction;
+    const vx = b.vx - a.vx, vy = b.vy - a.vy, vz = b.vz - a.vz;
+    const vn = vx*nx + vy*ny + vz*nz;
     if (vn >= 0) return;
-    const restitution = -vn > 75 ? 0.42 : -vn > 25 ? 0.12 : 0;
-    const impulse = -(1 + restitution) * vn * 0.5;
-    const tx = -ny, ty = nx;
-    const friction = Math.max(-impulse * 0.22, Math.min(impulse * 0.22, -(rvx * tx + rvy * ty) * 0.5));
-    a.vx -= impulse * nx + friction * tx; a.vy -= impulse * ny + friction * ty;
-    b.vx += impulse * nx + friction * tx; b.vy += impulse * ny + friction * ty;
-    if (-vn > 75) this.hit((a.x + b.x) / 2, (a.y + b.y) / 2, -vn);
+    const bounce = vn < -80 ? .53 : vn < -34 ? .21 : 0;
+    const impulse = -(1 + bounce) * vn * .5;
+    const tx = vx - vn*nx, ty = vy - vn*ny, tz = vz - vn*nz;
+    const friction = Math.min(.45, impulse*.21 / Math.sqrt(tx*tx + ty*ty + tz*tz + .001));
+    const ix = impulse*nx - friction*tx, iy = impulse*ny - friction*ty, iz = impulse*nz - friction*tz;
+    a.vx -= ix; a.vy -= iy; a.vz -= iz;
+    b.vx += ix; b.vy += iy; b.vz += iz;
+    if (-vn > 80) this.hit((a.x + b.x)/2, (a.y + b.y)/2, -vn);
   }
 
   private hit(x: number, y: number, speed: number): void {
     if (this.hits.length < 24) this.hits.push({ kind: "tray", x, y, speed });
   }
-
   pileHeight(): number { return this.balls.length ? TRAY_H - Math.min(...this.balls.map(b => b.y)) : 0; }
   settledCount(): number { return this.balls.filter(b => b.settled).length; }
 }
 
-export function trayFillRatio(world: TrayWorld): number { return world.balls.length / UPPER_CAP; }
+export function trayFillRatio(world: TrayWorld): number { return world.balls.length / UPPER.capacity; }

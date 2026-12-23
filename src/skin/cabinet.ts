@@ -1,14 +1,12 @@
 import "./skin.css";
 import original from "./original.b64?raw";
 import hdURL from "./hd.b64?url&no-inline";
-import { drawLive, WIDTH, HEIGHT } from "./display";
+import { drawLive, drawPins, retroPins, WIDTH, HEIGHT } from "./display";
 import { drawTray } from "../game/trayRender";
 import type { GameEvent, GameSnapshot, PachinkoGame } from "../game/state";
 import { RENT_YEN, RIGHT_POWER_MIN, LEFT_SHOOT_POWER, RIGHT_SHOOT_POWER } from "../game/constants";
 
 type Quality = "original"|"hd";
-
-const portrait = matchMedia("(max-aspect-ratio:4/5)");
 
 export function attachCabinet(
   root:HTMLElement, game:PachinkoGame, unlock:()=>Promise<void>,
@@ -21,19 +19,32 @@ export function attachCabinet(
   section.innerHTML=`
   <section class="game-stage" aria-label="柏青哥機台">
     <img alt="柏青哥盤面" width="256" height="223" draggable="false" />
+    <canvas class="pin-glass" aria-hidden="true"></canvas>
     <canvas class="live-glass" width="1024" height="892" aria-hidden="true"></canvas>
   </section>
-  <aside class="drawer" hidden aria-label="鋼珠盤">
+  <aside class="drawer" aria-label="鋼珠盤">
     <div class="drawer-top">
       <span id="retroCredit"></span><span id="retroStock"></span><span id="retroBonuses"></span>
-      <button aria-label="收起鋼珠盤" id="hideTray">×</button>
+      <button aria-label="放大鋼珠盤" id="zoomTray">放大 ⤢</button>
     </div>
-    <canvas id="liveTray" width="800" height="256" aria-label="上皿及下皿鋼珠"></canvas>
+    <canvas id="liveTray" width="1200" height="384" aria-label="上皿及下皿鋼珠"></canvas>
+    <canvas id="phoneUpper" class="stacked" width="910" height="512" aria-label="上皿"></canvas>
+    <canvas id="phoneLower" class="stacked" width="690" height="512" aria-label="下皿"></canvas>
     <div class="drawer-controls">
       <button id="trayLeft">◀ 左打ち</button><button id="trayFire">連射</button>
       <button id="trayRight">右打ち ▶</button>
     </div>
   </aside>
+  <dialog class="inspection" aria-label="鋼珠盤特寫">
+    <div class="bowls">
+      <canvas id="upperZoom" width="910" height="512" aria-label="上皿"></canvas>
+      <canvas id="lowerZoom" width="690" height="512" aria-label="下皿"></canvas>
+    </div>
+    <div class="lens-controls">
+      <button id="lensRent">BALL +125</button>
+      <button id="lensBack" autofocus>返回機台 ×</button>
+    </div>
+  </dialog>
   <dialog class="detail" aria-labelledby="itemTitle">
     <header><h2 id="itemTitle">遊戲設定</h2><button id="closeItems" aria-label="關閉">×</button></header>
     <div class="readout"><span>IC <b id="balance"></b></span><span>持ち玉 <b id="stock"></b></span><span>大当たり <b id="wins"></b></span><span>連莊 <b id="streak"></b></span></div>
@@ -44,21 +55,28 @@ export function attachCabinet(
     <label for="retroPower">發射強度 <b id="retroPercent"></b></label>
     <input id="retroPower" type="range" min="8" max="100" step="1" />
     <div class="settings-row"><button id="retroLeft">◀ 左打ち</button><button id="retroRight">右打ち ▶</button></div>
-    <p>PLAY 連射，STOP 停射。BALL 用虛擬 ¥500 借 125 粒珠，LOOK 睇上皿同下皿。撳盤面左、右邊切換打點，或按住右下角旋鈕拖動調校力度。見到 PUSH 就撳中間個屏幕。</p>
+    <p>PLAY 連射，STOP 停射。BALL 用虛擬 ¥500 借 125 粒珠，LOOK 放大上皿同下皿，放大期間遊戲繼續。撳盤面左、右邊切換打點，或按住右下角旋鈕拖動調校力度。見到 PUSH 就撳中間個屏幕。</p>
     <button class="go" id="resumeGame">返回遊戲</button>
   </dialog>`;
   root.append(section);
   const node=<T extends HTMLElement=HTMLButtonElement>(selector:string)=>section.querySelector<T>(selector)!;
   const stage=node<HTMLElement>(".game-stage"), img=node<HTMLImageElement>("img");
   const live=node<HTMLCanvasElement>(".live-glass"), ctx=live.getContext("2d")!;
-  const drawer=node<HTMLElement>(".drawer"), tray=node<HTMLCanvasElement>("#liveTray").getContext("2d")!;
-  const dialog=node<HTMLDialogElement>("dialog");
+  const pins=node<HTMLCanvasElement>(".pin-glass").getContext("2d")!;
+  const tray=node<HTMLCanvasElement>("#liveTray").getContext("2d")!;
+  const dialog=node<HTMLDialogElement>("dialog.detail");
+  const inspection=node<HTMLDialogElement>("dialog.inspection");
+  const upper=node<HTMLCanvasElement>("#upperZoom").getContext("2d")!;
+  const lower=node<HTMLCanvasElement>("#lowerZoom").getContext("2d")!;
+  const phoneUpper=node<HTMLCanvasElement>("#phoneUpper").getContext("2d")!;
+  const phoneLower=node<HTMLCanvasElement>("#phoneLower").getContext("2d")!;
+  const tall=matchMedia("(max-aspect-ratio:10/19) and (min-height:560px)");
   const slider=node<HTMLInputElement>("#retroPower");
-  tray.scale(2,2);
+  tray.scale(3,3);
   let quality:Quality=query.get("skin")==="hd"?"hd":"original";
   let retro=query.get("skin")!=="matsuri";
   let played=false, hasSpun=false, startedAt=0, message="", messageEnd=0;
-  let trayPinned=false, peekUntil=0, lastHud=-Infinity, dialPointer:number|null=null;
+  let lastHud=-Infinity, dialPointer:number|null=null;
   let dialY=0, dialPower=0;
 
   const text=(id:string,value:string)=>{
@@ -103,15 +121,13 @@ export function attachCabinet(
     const w=Math.max(1,Math.round(size.width*dpr)),h=Math.max(1,Math.round(size.height*dpr));
     if(live.width!==w||live.height!==h){live.width=w;live.height=h;}
     ctx.setTransform(w/WIDTH,0,0,h/HEIGHT,0,0);
+    pins.canvas.width=w;pins.canvas.height=h;
+    pins.setTransform(w/WIDTH,0,0,h/HEIGHT,0,0);
+    drawPins(pins);
+    drawTray(tray,game.tray,game.world.time,true);
+    zoomRevision=-1;magnify();
   }
-  function trayLayout(){
-    (portrait.matches?section:stage).append(drawer);
-    if(played)trayPinned=portrait.matches;
-    fit();
-  }
-  trayLayout();
   new ResizeObserver(fit).observe(stage);
-  portrait.addEventListener("change",trayLayout);
   window.addEventListener("resize",fit);
 
   function key(id:string,title:string,x:number,y:number,w:number,h:number,action?:()=>void,kind="key"){
@@ -120,14 +136,13 @@ export function attachCabinet(
     b.title=title;b.setAttribute("aria-label",title);
     Object.assign(b.style,{left:x/WIDTH*100+"%",top:y/HEIGHT*100+"%",width:w/WIDTH*100+"%",height:h/HEIGHT*100+"%"});
     if(action)b.addEventListener("click",action);
-    stage.insertBefore(b,stage.querySelector(".drawer"));
+    stage.append(b);
     return b;
   }
   function start(){
     void unlock();
     if(!played){
-      played=true;startedAt=game.world.time;section.classList.add("played");
-      trayPinned=portrait.matches;
+      played=true;startedAt=game.world.time;
     }
     lastHud=-Infinity;
   }
@@ -159,14 +174,33 @@ export function attachCabinet(
   function openItems(){
     game.setFiring(false);dialPointer=null;sync();dialog.showModal();
   }
-  function look(){
-    const visible=!drawer.hidden;
-    start();trayPinned=!visible;peekUntil=0;
-    if(visible)drawer.hidden=true;
+  let zoomRevision=-1;
+  function magnify(){
+    if((!inspection.open&&!tall.matches)||zoomRevision===game.tray.revision)return;
+    zoomRevision=game.tray.revision;
+    const split=tray.canvas.width*227.5/400;
+    if(tall.matches){
+      phoneUpper.drawImage(tray.canvas,0,0,split,tray.canvas.height,0,0,910,512);
+      phoneLower.drawImage(tray.canvas,split,0,tray.canvas.width-split,tray.canvas.height,0,0,690,512);
+    }
+    if(inspection.open){
+      upper.drawImage(tray.canvas,0,0,split,tray.canvas.height,0,0,910,512);
+      lower.drawImage(tray.canvas,split,0,tray.canvas.width-split,tray.canvas.height,0,0,690,512);
+    }
   }
+  function look(){
+    if(inspection.open){inspection.close();return;}
+    inspection.showModal();zoomRevision=-1;magnify();sync();
+  }
+  inspection.addEventListener("close",()=>sync());
+  inspection.addEventListener("click",e=>{if(e.target===inspection)inspection.close();});
+  node("#lensRent").onclick=borrow;
+  node("#lensBack").onclick=look;
+  for(const view of [tray,phoneUpper,phoneLower]) view.canvas.addEventListener("click",look);
+  tall.addEventListener("change",fit);
   const playKey=key("retroPlay","PLAY · 自動連射",196,94.5,48,17.6,play);
   const ballKey=key("retroBall","BALL · 玉貸し +125",196,112.1,48,15.8,borrow);
-  const lookKey=key("retroLook","LOOK · 上皿及下皿",196,127.9,48,16,look);
+  const lookKey=key("retroLook","LOOK · 放大上皿及下皿",196,127.9,48,16,look);
   key("retroItem","ITEM · 遊戲設定",196,143.9,48,16,openItems);
   key("retroStop","STOP · 停止發射",196,159.9,48,18,()=>{stop();if(played)messageFor("停止",.7);});
   key("aimLeft","左打ち",17,34,56,132,()=>aim(false),"aim");
@@ -191,7 +225,7 @@ export function attachCabinet(
   for(const type of ["pointerup","pointercancel","lostpointercapture"] as const)dial.addEventListener(type,endDial);
   dial.addEventListener("click",e=>{if(e.detail===0){start();if(available())game.launchOnce();}});
 
-  node("#hideTray").onclick=look;
+  node("#zoomTray").onclick=look;
   node("#trayLeft").onclick=node("#retroLeft").onclick=()=>aim(false);
   node("#trayRight").onclick=node("#retroRight").onclick=()=>aim(true);
   node("#trayFire").onclick=()=>{if(game.pushReady||!game.autoFire)play();else stop();};
@@ -208,9 +242,11 @@ export function attachCabinet(
   const back=document.createElement("button");
   back.id="returnToRetro";back.title="返回原圖機台";back.setAttribute("aria-label",back.title);
   root.querySelector(".marquee")!.append(back);
+  const matsuriLayout=game.world.pins, panelLayout=retroPins();
   function switchView(next:boolean){
     if(dialog.open)dialog.close();
     game.setFiring(false);retro=next;root.dataset.view=next?"retro":"matsuri";
+    game.world.pins=retro?panelLayout:matsuriLayout;
     if(next){
       if(game.rentCount||game.balls||game.mode!=="idle")start();
       fit();
@@ -230,6 +266,7 @@ export function attachCabinet(
     text("#retroOdds",game.oddsMode==="fun"?"Showcase":"甘デジ 1/99");
     for(const k of ["#retroLeft","#trayLeft"])mark(k,game.power<RIGHT_POWER_MIN);
     for(const k of ["#retroRight","#trayRight"])mark(k,game.power>=RIGHT_POWER_MIN);
+    node("#lensRent").disabled=game.icYen<RENT_YEN;
     text("#retroCredit","IC ¥"+game.icYen);
     text("#retroStock","持ち玉 "+game.balls);text("#retroBonuses","大当たり "+game.bonusCount);
     text("#trayFire",game.pushReady?"PUSH":game.autoFire?"停射":"連射");
@@ -238,13 +275,14 @@ export function attachCabinet(
     ballKey.setAttribute("aria-disabled",String(game.icYen<RENT_YEN));
     pushKey.classList.toggle("ready",game.pushReady);
     pushKey.disabled=!game.pushReady;
-    lookKey.setAttribute("aria-expanded",String(!drawer.hidden));
+    lookKey.setAttribute("aria-expanded",String(inspection.open));
     handleMark.hidden=!played;
     handleMark.style.transform="rotate("+(game.power*240-120)+"deg)";
   }
   window.addEventListener("keydown",e=>{
     if(!retro||dialog.open||e.metaKey||e.ctrlKey||e.altKey)return;
     if(e.target instanceof HTMLInputElement)return;
+    if(inspection.open && !["KeyL","KeyR","KeyP","KeyA"].includes(e.code))return;
     if(e.repeat)return;
     switch(e.code){
       case "KeyA":if(game.autoFire)stop();else play();break;
@@ -257,7 +295,7 @@ export function attachCabinet(
       case "KeyP":game.pressPush();break;
       case "KeyL":look();break;
       case "KeyI":openItems();break;
-      case "Escape":if(!drawer.hidden)look();else stop();break;
+      case "Escape":stop();break;
       default:return;
     }
     e.preventDefault();
@@ -267,17 +305,14 @@ export function attachCabinet(
   function draw(s:GameSnapshot, events:GameEvent[], time:number){
     if(events.some(e=>e.type==="spinStart")||s.mode!=="idle")hasSpun=true;
     if(!retro)return;
+    drawTray(tray,game.tray,time);magnify();
     if(!played&&!events.length)return;
     if(!played)start();
     for(const e of events){
-      if(e.type==="rent"&&!game.autoFire&&!game.firing)peekUntil=game.world.time+2.6;
+      if(e.type==="pushReady"&&inspection.open)inspection.close();
       if(e.type==="feverHit")messageFor("+15",.65);
       if(e.type==="launch"&&s.balls===0){game.autoFire=false;messageFor("BALL ↓",2);}
     }
-    if((s.autoFire||s.firing)&&!trayPinned)peekUntil=0;
-    const showTray=trayPinned||game.world.time<peekUntil;
-    if(drawer.hidden===showTray){drawer.hidden=!showTray;lastHud=-Infinity;}
-    if(showTray)drawTray(tray,game.tray,s,time);
     if(game.world.time-lastHud>.08){sync();lastHud=game.world.time;}
     const elapsed=game.world.time-startedAt;
     drawLive(ctx,game.world,s,time,elapsed,hasSpun,game.world.time<messageEnd?message:"");

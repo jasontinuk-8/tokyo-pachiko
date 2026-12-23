@@ -39,7 +39,7 @@ export class ParlourAudio {
       } else if (event.type === "trayHit") {
         if (now - this.lastTray < 0.04) continue;
         this.lastTray = now;
-        this.clink(event.speed * 0.7);
+        this.trayImpact(event.speed, event.x);
       } else if (event.type === "heso") {
         this.chime([784, 1174], 0.16);
       } else if (event.type === "side" || event.type === "tulip") {
@@ -66,7 +66,6 @@ export class ParlourAudio {
         this.fanfare(true);
       } else if (event.type === "rent") {
         this.chime([440, 554, 659, 880], 0.08);
-        this.payoutCascade(event.amount);
       } else if (event.type === "spinEnd") {
         this.stopReach();
       } else if (event.type === "spinStart") {
@@ -83,6 +82,24 @@ export class ParlourAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
     gain.connect(this.master!);
     return gain;
+  }
+
+  private trayImpact(speed:number,x:number): void {
+    const ctx=this.ctx!, t=ctx.currentTime;
+    const level=Math.min(1,speed/350);
+    const pan=ctx.createStereoPanner();
+    pan.pan.value=(x-200)/270;
+    pan.connect(this.master!);
+    const base=980+Math.random()*300+speed*.42;
+    // Short, inharmonic resonances of the steel and the hollow bin.
+    for(const [ratio,amplitude,duration] of [[1,.16,.088],[2.71,.25,.052],[4.19,.09,.031]]) {
+      const ring=ctx.createOscillator(), volume=ctx.createGain();
+      ring.frequency.value=base*ratio;
+      volume.gain.setValueAtTime(amplitude*level,t);
+      volume.gain.exponentialRampToValueAtTime(.0001,t+duration);
+      ring.connect(volume);volume.connect(pan);
+      ring.start(t);ring.stop(t+duration+.004);
+    }
   }
 
   private clink(speed: number): void {

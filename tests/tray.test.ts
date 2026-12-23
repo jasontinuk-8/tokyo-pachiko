@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RENT_BALLS, TRAY_RENDER_CAP } from "../src/game/constants";
-import { TrayWorld } from "../src/game/tray";
+import { DEPTH, FLOOR, LOWER, MOUTH, UPPER, TrayWorld } from "../src/game/tray";
 
 function settle(tray: TrayWorld, seconds: number): void {
   const dt = 1 / 60;
@@ -78,5 +78,72 @@ describe("dual tray conservation and cadence", () => {
     for(let i=0;i<60;i++)b.step(1/120);
     expect(Math.abs(a.pendingPour-b.pendingPour)).toBeLessThanOrEqual(1);
     expect(a.total).toBe(b.total);
+  });
+});
+
+describe("three-dimensional payout chambers", () => {
+  it("accelerates under gravity, rebounds on the floor and sleeps until disturbed", () => {
+    const tray=new TrayWorld();
+    tray.pour(1);
+    tray.step(1/30);
+    const first=tray.balls[0]!;
+    const startSpeed=first.vy;
+    expect(first.y).toBeGreaterThanOrEqual(MOUTH);
+    expect(first.y).toBeLessThan(MOUTH+2);
+    tray.step(.1);
+    expect(first.vy).toBeGreaterThan(startSpeed+90);
+    let bounce=false;
+    for(let i=0;i<75;i++) {
+      tray.step(1/180);
+      if(first.vy<0&&tray.hits.some(h=>h.speed>150))bounce=true;
+    }
+    expect(bounce).toBe(true);
+    settle(tray,3);
+    const revision=tray.revision;
+    settle(tray,1);
+    expect(tray.revision).toBe(revision);
+    expect(first.y+first.r).toBeCloseTo(FLOOR);
+    tray.pour(2);tray.step(.1);
+    expect(tray.revision).toBeGreaterThan(revision);
+    expect(tray.total).toBe(3);
+  });
+
+  it("permits XY overlap only at distinct depths, and exchanges Z momentum on contact", () => {
+    const tray=new TrayWorld();tray.pour(2);tray.step(.1);
+    const [a,b]=tray.balls;
+    for (const ball of [a,b]) Object.assign(ball,{x:90,y:50,vx:0,vy:0,vz:0});
+    a.z=a.r;b.z=DEPTH-b.r;
+    tray.step(1/180);
+    expect(a.z).toBe(a.r);
+    expect(a.x).toBe(b.x);
+    a.vz=150;b.vz=-150;
+    tray.step(1/60);
+    expect(a.vz).toBeLessThan(0);
+    expect(b.vz).toBeGreaterThan(0);
+    expect(b.z-a.z).toBeGreaterThan(2*a.r-.1);
+    expect(tray.hits.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the live pool bounded but shows subsequent payouts even when both bins are full", () => {
+    const tray=new TrayWorld(), n=UPPER.capacity+LOWER.capacity;
+    tray.pour(n);settle(tray,7);
+    expect(tray.balls.length).toBe(UPPER.capacity);
+    expect(tray.lowerBalls.length).toBe(LOWER.capacity);
+    tray.pour(15);tray.step(.1);
+    expect(tray.lowerBalls.some(b=>b.y<MOUTH+18&&b.vy>0)).toBe(true);
+    settle(tray,1.5);
+    expect(tray.total).toBe(n+15);
+    expect(tray.nextId).toBe(n+16);
+    for(const [bin,balls] of [[UPPER,tray.balls],[LOWER,tray.lowerBalls]] as const){
+      expect(balls.length).toBe(bin.capacity);
+      expect(balls.every(b=>b.x-b.r>=bin.left-1e-6&&b.x+b.r<=bin.right+1e-6&&
+        b.z>=b.r&&b.z+b.r<=DEPTH+1e-6&&b.y>=MOUTH&&b.y+b.r<=FLOOR+1e-6)).toBe(true);
+    }
+    for(let count=n+15;count>0;count--) {
+      expect(tray.consume()).toBe(true);
+      tray.step(1/60);
+      expect(tray.total).toBe(count-1);
+    }
+    expect(tray.consume()).toBe(false);
   });
 });

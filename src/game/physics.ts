@@ -149,9 +149,10 @@ function collideCircle(
 ): number {
   let dx = ball.x - cx;
   let dy = ball.y - cy;
-  let dist = Math.hypot(dx, dy);
   const minDist = ball.r + cr;
-  if (dist >= minDist) return 0;
+  const d2 = dx*dx + dy*dy;
+  if (d2 >= minDist*minDist) return 0;
+  let dist = Math.sqrt(d2);
   if (dist < 1e-6) {
     dx = 0.01;
     dy = -0.01;
@@ -179,6 +180,9 @@ function collideCircle(
 }
 
 function collideWall(ball: Ball, wall: Wall): number {
+  const pad = ball.r + .7;
+  if (ball.x < Math.min(wall.x1,wall.x2) - pad || ball.x > Math.max(wall.x1,wall.x2) + pad ||
+      ball.y < Math.min(wall.y1,wall.y2) - pad || ball.y > Math.max(wall.y1,wall.y2) + pad) return 0;
   const closest = closestPointOnSegment(ball.x, ball.y, wall.x1, wall.y1, wall.x2, wall.y2);
   return collideCircle(ball, closest.x, closest.y, 0.7, wall.restitution, 0.08);
 }
@@ -303,6 +307,18 @@ function markLane(ball: Ball): void {
 }
 
 function integrateBall(world: PhysicsWorld, ball: Ball, dt: number): void {
+  // The enclosed centre feed runs down the side of the LCD and turns
+  // inward under its sill. Keep the ball visible all the way to the exit.
+  if (ball.guide) {
+    const path = ball.guide;
+    const t = Math.min(1, path.t += dt / .28), u = 1-t;
+    const x = u*u*u*path.x + 3*u*u*t*103 + 3*u*t*t*111 + t*t*t*path.exit;
+    const y = u*u*u*path.y + 3*u*u*t*257 + 3*u*t*t*279 + t*t*t*286;
+    ball.spin += (x-ball.x + y-ball.y)*.1;
+    ball.x = x; ball.y = y; ball.age += dt;
+    if (t===1) { ball.guide=undefined; ball.vx=40; ball.vy=30; }
+    return;
+  }
   ball.vy += GRAVITY * dt;
   ball.vx *= 0.999;
   ball.vy *= 0.9995;
@@ -349,10 +365,8 @@ function integrateBall(world: PhysicsWorld, ball: Ball, dt: number): void {
     ball.y < 210 &&
     ball.vy > 0
   ) {
-    ball.x = 168 + (ball.id % 5) * 4;
-    ball.y = 286;
-    ball.vx = 40;
-    ball.vy = 30;
+    ball.guide = { x:ball.x, y:ball.y, exit:168 + (ball.id % 5) * 4, t:0 };
+    return;
   }
 
   for (const wall of world.walls) {
@@ -364,7 +378,7 @@ function integrateBall(world: PhysicsWorld, ball: Ball, dt: number): void {
   for (const pin of world.pins) {
     const impact = collideCircle(ball, pin.x, pin.y, pin.r, 0.54, 0.06);
     if (impact > 28) {
-      world.hits.push({ kind: "pin", x: ball.x, y: ball.y, speed: impact });
+      world.hits.push({ kind: "pin", x: pin.x, y: pin.y, speed: impact });
     }
   }
   for (const mill of world.windmills) {
@@ -442,10 +456,10 @@ export function stepWorld(world: PhysicsWorld, dt: number): void {
     }
     for (let i = 0; i < world.balls.length; i++) {
       const a = world.balls[i]!;
-      if (!a.alive) continue;
+      if (!a.alive || a.guide) continue;
       for (let j = i + 1; j < world.balls.length; j++) {
         const b = world.balls[j]!;
-        if (!b.alive) continue;
+        if (!b.alive || b.guide) continue;
         const impact = collideBalls(a, b);
         if (impact > 50) {
           world.hits.push({ kind: "ball", x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, speed: impact });

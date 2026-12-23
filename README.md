@@ -2,15 +2,15 @@
 
 [Original panel](https://jasontinuk-8.github.io/tokyo-pachiko/) · [HD panel](https://jasontinuk-8.github.io/tokyo-pachiko/?skin=hd) · [Matsuri cabinet](https://jasontinuk-8.github.io/tokyo-pachiko/?skin=matsuri)
 
-The default opening view uses the supplied 256 × 223 image, scaled with its aspect ratio intact. The image includes its original markings and sample readouts. Once you interact with the machine, live numbers, balls and reels appear above it. The HD option uses an image restoration with some reconstructed details. The simulated machine, pin geometry, odds and awards are those of this project. Individual printed pins in the image may differ from the underlying collisions.
+The supplied 256 × 223 backplate keeps its original proportions and markings. The HD option has some reconstructed details. Both have raised brass pins, polished steel balls and a transparent payout assembly below the board. The original sample readouts switch to live counters when you start playing. Most pins in the play lanes have corresponding collision shapes. Studs on the crown and enclosed guides are decorative. The Matsuri design has its own pin layout.
 
 ## Retro controls
 
 - **PLAY** starts continuous fire. If this is your first shot and the tray is empty, it rents 125 balls from the virtual IC card. **STOP** stops firing.
-- **BALL** rents 125 more balls for 500 virtual yen. **LOOK** shows or hides the two ball trays. On portrait screens the trays appear below the cabinet during play.
+- **BALL** rents 125 more balls for 500 virtual yen. **LOOK** or a tap on the trays opens a close-up. The game keeps running and returns to the board automatically when a PUSH is due. On tall phones the upper and lower trays stack vertically.
 - Tap the left or right side of the field to set the launch power. Hold the lower-right dial to shoot and drag vertically to adjust the power. Tap the centre display when **PUSH** lights up.
 - **ITEM** pauses the game. Choose 原圖 (original), 高清 (HD) or 東京祭 (Matsuri) without losing the session. Tap the Matsuri title to switch back. Sound, launch power and odds are also adjustable.
-- Keyboard shortcuts in the retro view: Left/Right to aim, Space to fire, A for auto, R for rental, L for trays, I for settings, P for PUSH.
+- Keyboard shortcuts in the retro view: Left/Right to aim, Space to fire, A for auto, R for rental, L for the close-up, I for settings, P for PUSH.
 
 ## Shared gameplay and Matsuri controls
 
@@ -23,7 +23,12 @@ The default opening view uses the supplied 256 × 223 image, scaled with its asp
 - High power is **右打ち**: balls travel the right route through the **スルー** gate and **電チュー**, then into the open **アタッカー**.
 - After a kakuhen jackpot the machine enters **RUSH / ST**. Keep shooting right until RUSH ends, then return to **左打ち**.
 - Default odds are **Fun / Parlor Showcase** so reaches, Fever, and RUSH show up quickly. Toggle **甘デジ 1/99** for realistic odds.
-- When the upper tray is packed, excess balls physically pour into the **下皿**; very large holdings are represented by a bounded visible pile and a conserved inventory counter.
+
+## Payout and tray physics
+
+Press **BALL** once to watch the full pour before shooting. A three-dimensional sphere simulation drives both glass chambers. The visible slots alternate front and back lanes. Each ball accelerates, rebounds and rolls into the pile. The renderer uses depth sorting, perspective and reflected highlights. Impacts drive short, position-dependent sounds. Stationary piles sleep until a ball enters or leaves.
+
+The upper tray holds 96 visible balls. Further payouts drop into the lower tray, with up to 70 visible balls. When both are full, older balls move into storage as new ones arrive. The lower display includes stored balls. **持ち玉** also includes any balls still travelling through the feed. Shooting draws from the upper tray and automatically feeds it from the lower tray when needed.
 
 ## Develop
 
@@ -39,7 +44,7 @@ Matsuri keyboard: Left/Right adjust power, Space fires, A toggles auto-fire, R r
 
 - Original festival-themed lacquer and chrome cabinet, phoenix-like gold feather artwork, jewel lights, glass reflections and HD cached metallic sprites.
 - Explicit multilingual font fallbacks for Japanese, Traditional Chinese and numeric readouts.
-- Fixed 60 Hz game simulation and 240 Hz tray simulation with spatial collision buckets, restitution, friction, upper/lower trays, and conserved virtual ball inventory.
+- Fixed 60 Hz game simulation and 180 Hz tray simulation with spatial collision buckets, restitution, friction, upper/lower trays, and conserved virtual ball inventory.
 - Touch-friendly controls, left/right presets and compact portrait, desktop and landscape layouts.
 - Offline entertainment only: virtual IC credit and virtual balls have no monetary value.
 
@@ -50,4 +55,4 @@ Commit and push the entire source project including docs. In GitHub repository *
 
 For local browser testing, run `npm run preview` after building, then `node scripts/playtest.mjs` in another terminal. Install Playwright Chromium (`npx playwright install chromium`) or set CHROME_PATH to an installed Chromium executable.
 
-To verify both skins after building, run `node scripts/skin-smoke.mjs` and `node scripts/smoke.mjs`. The new smoke suite checks the supplied opening image at native size, a subpath deployment, the offline HTML, layout, touch controls and simulated bonus modes.
+To verify all three skins after building, run `node scripts/skin-smoke.mjs` and `node scripts/smoke.mjs`. The smoke suite checks the source backplate, pin layer, live payout, tray close-up, rotation, subpath deployment, offline HTML, viewport bounds, touch controls and bonus modes.

@@ -12,97 +12,91 @@ const RESERVE_FILL: Record<ReserveColor, [string, string, string]> = {
   rainbow: ["#ffffff", "#ff6ad5", "#5ad0ff"],
 };
 
-function paintMetalBall(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number,
-  spin: number,
-): void {
-  ctx.save();
-  ctx.beginPath();
-  ctx.ellipse(x + 1.6, y + 2.6, r * 0.98, r * 0.52, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(0,0,0,0.34)";
-  ctx.fill();
-
-  const g = ctx.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.08, x, y, r);
-  g.addColorStop(0, "#ffffff");
-  g.addColorStop(0.16, "#f7fbff");
-  g.addColorStop(0.38, "#c5ced6");
-  g.addColorStop(0.62, "#7d868e");
-  g.addColorStop(0.84, "#3d444b");
-  g.addColorStop(1, "#1a1e22");
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = g;
-  ctx.fill();
-
-  ctx.strokeStyle = "rgba(20,24,28,0.55)";
-  ctx.lineWidth = 0.8;
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(255,255,255,0.45)";
-  ctx.lineWidth = 0.7;
-  ctx.beginPath();
-  ctx.arc(x, y, r - 0.7, spin, spin + 1.35);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(x - r * 0.34, y - r * 0.36, r * 0.2, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(x + r * 0.28, y + r * 0.22, r * 0.12, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(180,200,220,0.28)";
-  ctx.fill();
-  ctx.restore();
+// Bake the reflected light boxes, horizon and coloured side rails on a real
+// sphere once. Moving balls can share this environment map even on iOS.
+function steel(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  const r = 48, size = r * 3;
+  c.width = c.height = size;
+  const g = c.getContext("2d")!;
+  g.translate(size/2, size/2);
+  const shadow = g.createRadialGradient(6,10,31,6,10,59);
+  shadow.addColorStop(0,"#000310f5"); shadow.addColorStop(.5,"#0101119c"); shadow.addColorStop(1,"#00030a00");
+  g.fillStyle = shadow; g.fillRect(-72,-72,size,size);
+  const pixels = g.getImageData(0,0,size,size);
+  const smooth = (u:number) => Math.min(1, Math.max(0,u));
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const x = (i + .5 - size/2)/r, y = (j + .5 - size/2)/r, rr = x*x + y*y;
+    if (rr > 1.055) continue;
+    const k = (j * size + i)*4;
+    const z = Math.sqrt(Math.max(0, 1-rr));
+    const rx = 2*x*z, ry = 2*y*z, rz = 2*z*z - 1;
+    // Broad silver skylight folded over a dark horizon and a blue lit floor.
+    const horizon = ry - .08 + .075*rx;
+    const sky = smooth(.5 - horizon*9);
+    const light = smooth(.54 - x*.5 - y*.6);
+    const env = sky * (105 + 99*light) + (1-sky) * (13 + 113*Math.pow(Math.max(0,ry),3));
+    const front = smooth((rz+.06)*6);
+    const panel = smooth((.32-Math.abs(rx+.48))*12) * smooth((.17-Math.abs(ry+.55+rx*.12))*18) * front;
+    const key = 160 * Math.pow(smooth(-x*.33-y*.53+z*.78),35);
+    const rim = 212*Math.pow(1-z,4) + 140*Math.pow(smooth(-rz),9);
+    const stripe = 176*smooth((.075-Math.abs(rx-.67))*16)*smooth((.5-Math.abs(ry+.17))*6)*front;
+    const dark = smooth((Math.abs(rx)-.74)*4) * .59 + smooth(-rz*2)*.25;
+    const under = smooth((.1-Math.abs(ry-.74))*12)*smooth((.48-Math.abs(rx-.2))*4)*front;
+    const value = env*(1-dark) + panel*120 + key + stripe + rim + under*69;
+    const red = smooth((rx-.88)*10) * smooth(.77-ry);
+    const blue = smooth((-rx-.83)*7) * smooth(.64+ry);
+    pixels.data[k]   = value*.95 + 136*red;
+    pixels.data[k+1] = value*1.04 + 49*blue + 5 + 27*red;
+    pixels.data[k+2] = value*1.12 + 84*blue + 19;
+    if (rr>1) {pixels.data[k]=4; pixels.data[k+1]=11; pixels.data[k+2]=25;}
+    pixels.data[k+3] = 255;
+  }
+  g.putImageData(pixels,0,0);
+  g.beginPath(); g.arc(0,0,r*.97,0,Math.PI*2);
+  g.lineWidth = 1.8; g.strokeStyle = "#dcf4ffcd"; g.stroke();
+  return c;
 }
 
-function paintBrassPin(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  ctx.beginPath();
-  ctx.ellipse(x + 1.1, y + 1.8, r * 1.25, r * 0.62, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(0,0,0,0.32)";
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.ellipse(x, y + 0.4, r * 1.15, r * 0.72, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "#6a4308";
-  ctx.fill();
-
-  const g = ctx.createRadialGradient(x - r * 0.45, y - r * 0.5, 0.2, x, y, r * 1.15);
-  g.addColorStop(0, "#fff1b8");
-  g.addColorStop(0.28, "#f0c14d");
-  g.addColorStop(0.62, "#c48912");
-  g.addColorStop(1, "#6d4208");
-  ctx.beginPath();
-  ctx.arc(x, y - 0.3, r * 1.08, 0, Math.PI * 2);
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(x - r * 0.32, y - r * 0.55, r * 0.28, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(255,255,230,0.7)";
-  ctx.fill();
+function nail(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = c.height = 96;
+  const g = c.getContext("2d")!;
+  g.translate(43,36);
+  function disc(x:number,y:number,w:number,h:number,fill:CanvasGradient|string) {
+    g.beginPath(); g.ellipse(x,y,w,h,-.05,0,Math.PI*2);
+    g.fillStyle=fill;g.fill();
+  }
+  const shaft = g.createLinearGradient(-11,0,20,0);
+  ["#3a1501","#ca701a","#fffba0","#be6205","#4b2407","#e5a530"].forEach((v,i)=>shaft.addColorStop(i/5,v));
+  const rim = g.createLinearGradient(-13,-16,12,17);
+  ["#fee996","#fffefa","#d8831c","#793207","#ffe264","#883506"].forEach((v,i)=>rim.addColorStop(i/5,v));
+  g.shadowColor="#000411e6";g.shadowBlur=7;disc(14,28,21,15,"#03000dc0");g.shadowBlur=0;
+  disc(7,19,17,13,"#2d1007");
+  for(let i=20;i>=0;i-=2) disc(i*.34,i,13,9,shaft);
+  disc(1,4,22,20,"#371603");disc(0,1,21,19,rim);
+  disc(0,-1,17,16,"#864010");
+  const dome = g.createRadialGradient(-8,-9,1,0,-1,17);
+  ["#ffffff","#fffede","#ffe36a","#ffc433","#cb5c04","#853000"].forEach((v,i)=>dome.addColorStop(i/5,v));
+  disc(0,-1,16,15,dome);disc(-6,-8,7,4,"#ffffff");
+  disc(8,6,4,2,"#ffa54e");
+  return c;
 }
 
-// Cache individual reflective sprites instead of rebuilding gradients for every
-// ball and every nail on every frame. Render at 3x for high-DPI screens.
 let ballSprite: HTMLCanvasElement | undefined;
 let pinSprite: HTMLCanvasElement | undefined;
-function sprite(size: number, paint: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
-  const c = document.createElement("canvas"); c.width = c.height = size * 3;
-  const cx = c.getContext("2d")!; cx.scale(3,3); paint(cx); return c;
-}
 export function metalBall(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, spin: number): void {
-  ballSprite ??= sprite(24, c => paintMetalBall(c,12,12,8,0));
-  const size = r*3;
-  ctx.drawImage(ballSprite,x-size/2,y-size/2,size,size);
-  ctx.strokeStyle="rgba(190,225,255,.38)";ctx.lineWidth=.55;
-  ctx.beginPath();ctx.arc(x,y,r*.77,spin,spin+.7);ctx.stroke();
+  ballSprite ??= steel();
+  ctx.drawImage(ballSprite,x-r*1.5,y-r*1.5,r*3,r*3);
+  ctx.fillStyle="#ffffffd9";
+  ctx.beginPath();
+  ctx.arc(x+r*.77*Math.cos(spin),y+r*.77*Math.sin(spin),r*.082,0,Math.PI*2);ctx.fill();
 }
-function brassPin(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  pinSprite ??= sprite(16,c=>paintBrassPin(c,8,8,3.5));
-  const size=r*16/3.5;
-  ctx.drawImage(pinSprite,x-size/2,y-size/2,size,size);
+
+export function brassPin(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  pinSprite ??= nail();
+  const s=r/20;
+  ctx.drawImage(pinSprite,x-43*s,y-36*s,96*s,96*s);
 }
 // Original Matsuri cabinet artwork. All ornaments are engraved into the
 // backplate (not colliders); real pins/rails/pockets are drawn on top.

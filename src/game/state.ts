@@ -58,7 +58,7 @@ export type GameEvent =
   | { type: "rushStart" }
   | { type: "rushEnd" }
   | { type: "rent"; amount: number }
-  | { type: "trayHit"; speed: number };
+  | { type: "trayHit"; speed: number; x: number };
 
 export interface ReelState {
   values: [number, number, number];
@@ -298,7 +298,7 @@ export class PachinkoGame {
     stepWorld(this.world, dt);
     this.tray.step(dt);
     for (const hit of this.tray.hits) {
-      this.events.push({ type: "trayHit", speed: hit.speed });
+      this.events.push({ type: "trayHit", speed: hit.speed, x: hit.x });
     }
     for (const hit of this.world.hits) {
       if (hit.kind === "pin" || hit.kind === "windmill") {

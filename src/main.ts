@@ -133,6 +133,7 @@ function fitCanvas(
 function resizeCanvas(): void {
   fitCanvas(canvas, ctx, PLAY_W, PLAY_H);
   fitCanvas(trayCanvas, trayCtx, TRAY_W, TRAY_H);
+  if (trayCanvas.width > 1) drawTray(trayCtx, game.tray, 0, true);
 }
 
 async function unlockAudio(): Promise<void> {
@@ -271,7 +272,7 @@ function frame(now: number): void {
   skin.draw(snap,events,visualTime);
   if (!skin.active()) {
     drawPlayfield(ctx, game.world, snap, visualTime);
-    drawTray(trayCtx, game.tray, snap, visualTime);
+    drawTray(trayCtx, game.tray, visualTime);
     if (now-lastHud > 90) {syncHud(snap);lastHud=now;}
   }
   requestAnimationFrame(frame);

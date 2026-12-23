@@ -9,17 +9,20 @@
   --free-height:calc(100dvh - var(--safe-top) - var(--safe-bottom));
   width:100%;height:100%;height:100dvh;
   padding:var(--safe-top) env(safe-area-inset-right,0px) var(--safe-bottom) env(safe-area-inset-left,0px);
-  display:flex;align-items:center;justify-content:center;
+  display:flex;align-items:center;justify-content:center;flex-direction:column;
+  --strip:clamp(28px,4.2dvh,39px);
+  --controls:0px;
+  --machine:min(100%,calc((var(--free-height) - var(--strip) - var(--controls) - 1px) * 256 / 304.92));
   background:#040815;color:#f3f5ff;
   isolation:isolate;position:relative;
   font-family:Inter,"Noto Sans CJK JP","Hiragino Sans","PingFang TC",Arial,sans-serif;
 }
 .game-stage {
-  position:relative;width:min(100%,114.7982vh);width:min(100%,calc(var(--free-height) * 256 / 223));
+  position:relative;width:var(--machine);
   aspect-ratio:256 / 223;flex:none;touch-action:manipulation;
   background:#071131;overflow:hidden;
 }
-.game-stage>img,.game-stage>.live-glass{
+.game-stage>img,.game-stage>canvas{
   inset:0;position:absolute;display:block;width:100%;height:100%;
   pointer-events:none;-webkit-touch-callout:none;user-select:none;
 }
@@ -42,18 +45,40 @@
   background:#ffefaf;box-shadow:0 0 4px #fff4cc;transform-origin:50% 229%;pointer-events:none;
 }
 .retro .drawer {
-  position:absolute;z-index:3;left:6%;bottom:3%;width:64%;
-  background:linear-gradient(#172853,#071128);border:2px ridge #ced9f3;
-  box-shadow:0 1px 0 2px #090b14,0 4px 15px #000c;border-radius:9px;
-  padding:3px;pointer-events:auto;
+  position:relative;width:var(--machine);flex:none;
+  background:#071533;box-shadow:0 9px 28px #0008;
 }
-.drawer .drawer-top,.drawer .drawer-controls{display:flex;align-items:center;gap:6px;justify-content:space-between}
-.drawer .drawer-top {padding:3px 6px;font-size:clamp(10px,1.7vh,15px);line-height:1.25;letter-spacing:.025em;color:#ffc46e;font-weight:800;font-variant-numeric:tabular-nums;}
-.drawer .drawer-top button{min-height:24px;height:24px;min-width:26px;line-height:1;padding:0 5px;font-size:16px}
-.drawer canvas{display:block;width:100%;height:auto}
-.drawer .drawer-controls{padding:4px 4px 3px}
-.drawer .drawer-controls button {min-height:30px;font-size:clamp(11px,1.6vh,16px);flex:1}
+.drawer .drawer-top,.lens-controls{display:flex;align-items:center;gap:5px;justify-content:space-between}
+.drawer .drawer-top {
+  height:var(--strip);padding:0 2%;line-height:1;white-space:nowrap;
+  color:#ffdb8d;font:800 clamp(10px,1.65dvh,16px) "Noto Sans CJK JP","PingFang TC",Arial,sans-serif;
+  font-variant-numeric:tabular-nums;background:linear-gradient(#91a9d2,#2c416a 9%,#101d36 41%,#070f23 67%,#173053 94%,#748bb2);
+  text-shadow:0 1px 2px #000;
+}
+#retroStock{color:#9effff}
+#retroBonuses{color:#ffb9bf}
+.drawer .drawer-top button {min-height:0;height:77%;padding:0 7px;font-size:inherit;line-height:1;border-radius:4px}
+.drawer canvas{display:block;width:100%;height:auto;cursor:zoom-in;touch-action:manipulation}
+.drawer .stacked,.drawer .drawer-controls{display:none}
+.drawer .drawer-controls button {height:100%;font-size:14px;flex:1}
 .drawer .drawer-controls button[aria-pressed=true]{color:#fff1a1;background:linear-gradient(#c66432,#853009);border-color:#fa9a52}
+.inspection {
+  width:min(97vw,calc((94dvh - 58px) * .88),840px);max-width:100vw;max-height:100dvh;overflow:hidden;
+  border:0;padding:0;margin:auto;background:#071533;border-radius:10px;box-shadow:0 0 0 2px #6e87b5,0 10px 55px #000a;
+}
+.inspection::backdrop{background:#010614dc}
+.inspection .bowls{display:flex;flex-direction:column;align-items:center}
+.inspection canvas{display:block;width:100%;height:auto}
+.inspection #lowerZoom{width:75.824%}
+.lens-controls{height:54px;padding:6px 10px;gap:10px}
+.lens-controls button{flex:1;height:100%;font-size:clamp(12px,2.2dvh,17px)}
+#lensRent{background:linear-gradient(#ffa54d,#ab400b 60%,#712608);border-color:#ffda93}
+@media(min-aspect-ratio: 6/5) {
+  .inspection{width:min(94vw,calc((94dvh - 58px) * 3.12),1600px)}
+  .inspection .bowls{flex-direction:row}
+  .inspection #upperZoom{width:56.875%}
+  .inspection #lowerZoom{width:43.125%}
+}
 .retro .detail {
   width:min(94vw,405px);max-width:96vw;max-height:96vh;max-height:96dvh;
   padding:15px;margin:auto;background:#0a1539;color:#f1f6ff;
@@ -77,11 +102,26 @@
 #returnToRetro{position:absolute;inset:0;background:none;border:0;box-shadow:none;border-radius:8px;z-index:3;min-height:0;padding:0}
 #returnToRetro:focus-visible{outline-offset:-2px;outline:2px solid #fff}
 @media(max-aspect-ratio: 4/5) {
-  .retro.played {flex-direction:column;gap:8px}
-  .retro.played .drawer{position:relative;width:min(96%,50dvh,480px);left:auto;bottom:auto;flex:none;}
-  .retro.played:has(.drawer:not([hidden])) .game-stage {width:min(100%,calc((var(--free-height) - 16dvh - 100px) * 256 / 223))}
-  .drawer .drawer-controls button{min-height:38px;font-size:14px}
-  .drawer .drawer-top{font-size:13px}
+  .retro {--controls:54px;--strip:39px}
+  .drawer .drawer-controls{display:flex;gap:7px;height:var(--controls);padding:5px 7px 6px}
+  .drawer .drawer-top{font-size:clamp(11px,3.2vw,15px)}
+}
+/* Tall phones have enough vertical space for full-size falling balls.
+   Put the three firing controls alongside the narrower lower chamber. */
+@media(max-aspect-ratio:10/19) and (min-height:560px){
+  .retro{--machine:min(100%,calc((var(--free-height) - var(--strip) - 2px) / 1.997))}
+  .retro .drawer{display:grid;grid-template-columns:75.824% 24.176%;align-items:stretch}
+  .drawer-top,#phoneUpper{grid-column:1/-1}
+  .drawer #liveTray{display:none}
+  .drawer .stacked{display:block}
+  .drawer .drawer-controls{flex-direction:column;align-items:stretch;height:100%;gap:5px;padding:4px 5px 6px 3px}
+  .drawer .drawer-controls button{height:auto;min-height:0;padding:0 2px;font-size:clamp(10px,3.3vw,16px)}
+  .inspection #lowerZoom{width:100%}
+  .inspection{width:min(96vw,calc((94dvh - 58px) * .76),840px)}
+}
+@media(max-height:350px){
+  .retro {--strip:0px;--controls:0px}
+  .drawer .drawer-top,.drawer .drawer-controls{display:none}
 }
 @media (max-height:480px) and (orientation:landscape){
   .retro .detail{padding:8px 12px;width:min(95vw,640px)}
